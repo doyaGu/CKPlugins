@@ -1,7 +1,7 @@
 # =============================================================================
 # CKPlugins - Virtools Plugin Collection
 # =============================================================================
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 
 project(CKPlugins
         VERSION 2.1.0.14

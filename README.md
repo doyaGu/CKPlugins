@@ -32,7 +32,7 @@ The staged modules are installed under `build/<preset>/stage/Plugins/`.
 
 Requirements:
 
-- CMake 3.16+
+- CMake 3.25+
 - A desktop C++ toolchain
 - CK2 and VxMath, preferably as adjacent `../CK2` and `../VxMath` checkouts
 - A Virtools SDK supplied with `VIRTOOLS_SDK_PATH`, or `VIRTOOLS_SDK_FETCH_FROM_GIT=ON`, when local CK2/VxMath projects are unavailable
