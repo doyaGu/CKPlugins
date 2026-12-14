@@ -1,9 +1,9 @@
 #ifndef AVITYPES_H
 #define AVITYPES_H
 
+#include "XBuffer.h"
 #include <cstdint>
 #include <cstddef>
-#include <vector>
 
 struct AviVideoField
 {
@@ -241,7 +241,7 @@ struct AviStreamInfo
     uint32_t greenMask;     ///< Video green mask for BITFIELDS / high-color formats.
     uint32_t blueMask;      ///< Video blue mask for BITFIELDS / high-color formats.
     uint32_t alphaMask;     ///< Video alpha mask for BITFIELDS / high-color formats.
-    std::vector<uint32_t> palette; ///< Optional ARGB palette for indexed formats.
+    XBuffer<uint32_t> palette; ///< Optional ARGB palette for indexed formats.
     double   frameRate;     ///< Frames (or samples) per second.
     uint32_t totalFrames;   ///< Number of frames/samples (from strh.dwLength).
 

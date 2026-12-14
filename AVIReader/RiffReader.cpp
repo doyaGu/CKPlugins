@@ -1,5 +1,4 @@
 #include "RiffReader.h"
-
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -99,7 +98,7 @@ void RiffReader::Close()
         m_File = nullptr;
     }
     m_FileSize = 0;
-    m_Stack.clear();
+    m_Stack.Clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -108,9 +107,9 @@ void RiffReader::Close()
 
 int64_t RiffReader::CurrentBound() const
 {
-    if (m_Stack.empty())
+    if (m_Stack.IsEmpty())
         return m_FileSize;
-    return m_Stack.back().dataEnd;
+    return m_Stack.Back().dataEnd;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +182,7 @@ bool RiffReader::DescendInto(const Chunk &listChunk)
         return false;
     level.dataEnd = static_cast<int64_t>(listEnd);
 
-    m_Stack.push_back(level);
+    m_Stack.PushBack(level);
 
     // Seek to the start of the first child chunk.
     return FileSeek(m_File, listChunk.dataOffset);
@@ -191,14 +190,14 @@ bool RiffReader::DescendInto(const Chunk &listChunk)
 
 bool RiffReader::Ascend()
 {
-    if (m_Stack.empty())
+    if (m_Stack.IsEmpty())
         return false;
 
-    const Level &level = m_Stack.back();
+    const Level &level = m_Stack.Back();
     // Seek to end of the container so the caller can continue with its siblings.
     if (!FileSeek(m_File, level.dataEnd))
         return false;
-    m_Stack.pop_back();
+    m_Stack.PopBack();
     return true;
 }
 

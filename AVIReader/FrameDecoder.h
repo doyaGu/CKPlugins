@@ -1,12 +1,11 @@
 #ifndef FRAMEDECODER_H
 #define FRAMEDECODER_H
 
+#include "XBuffer.h"
 #include "AviTypes.h"
-
 #include <cstdint>
 #include <cstddef>
 #include <memory>
-#include <vector>
 
 // ---------------------------------------------------------------------------
 // IFrameDecoder -- abstract interface for decoding a single compressed
@@ -119,7 +118,7 @@ protected:
     /// Copy output back to m_PreviousFrame after a successful decode.
     void CommitFrame(const uint8_t *output, size_t frameBytes, bool independent);
 
-    std::vector<uint8_t> m_PreviousFrame;
+    XBuffer<uint8_t> m_PreviousFrame;
     int m_Width  = 0;
     int m_Height = 0;
     bool m_IndependentFrame = false;

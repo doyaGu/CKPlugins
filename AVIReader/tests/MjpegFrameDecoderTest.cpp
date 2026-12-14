@@ -2,12 +2,10 @@
 // MjpegFrameDecoderTest.cpp -- unit tests for MjpegFrameDecoder.
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 
 using namespace testutil;
@@ -91,12 +89,12 @@ TEST(MjpegFrameDecoder, DecodeMinimalJpeg)
     ASSERT_NE(dec, nullptr);
 
     int dstStride = 4;
-    std::vector<uint8_t> dst(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
 
     // stb_image should be able to decode this; if it can't (it's a tricky
     // minimal JPEG), we at least verify the decoder does not crash.
     bool ok = dec->Decode(kMinimalJpeg1x1, sizeof(kMinimalJpeg1x1),
-                          1, 1, dst.data(), dstStride);
+                          1, 1, dst.Data(), dstStride);
 
     // If decode succeeded, verify alpha is set
     if (ok)
@@ -115,10 +113,10 @@ TEST(MjpegFrameDecoder, GarbageDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> garbage(128, 0x42);
-    std::vector<uint8_t> dst(4 * 4 * 4, 0);
+    XBuffer<uint8_t> garbage(128, 0x42);
+    XBuffer<uint8_t> dst(4 * 4 * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(garbage.data(), garbage.size(), 4, 4, dst.data(), 16));
+    EXPECT_FALSE(dec->Decode(garbage.Data(), garbage.Size(), 4, 4, dst.Data(), 16));
 }
 
 TEST(MjpegFrameDecoder, AllZerosReturnsFalse)
@@ -127,10 +125,10 @@ TEST(MjpegFrameDecoder, AllZerosReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> zeros(256, 0);
-    std::vector<uint8_t> dst(4 * 4 * 4, 0);
+    XBuffer<uint8_t> zeros(256, 0);
+    XBuffer<uint8_t> dst(4 * 4 * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(zeros.data(), zeros.size(), 4, 4, dst.data(), 16));
+    EXPECT_FALSE(dec->Decode(zeros.Data(), zeros.Size(), 4, 4, dst.Data(), 16));
 }
 
 TEST(MjpegFrameDecoder, NullDataReturnsFalse)
@@ -139,8 +137,8 @@ TEST(MjpegFrameDecoder, NullDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(4, 0);
-    EXPECT_FALSE(dec->Decode(nullptr, 100, 1, 1, dst.data(), 4));
+    XBuffer<uint8_t> dst(4, 0);
+    EXPECT_FALSE(dec->Decode(nullptr, 100, 1, 1, dst.Data(), 4));
 }
 
 TEST(MjpegFrameDecoder, NullOutputReturnsFalse)
@@ -159,11 +157,11 @@ TEST(MjpegFrameDecoder, ZeroDimensionsReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
     EXPECT_FALSE(dec->Decode(kMinimalJpeg1x1, sizeof(kMinimalJpeg1x1),
-                             0, 1, dst.data(), 4));
+                             0, 1, dst.Data(), 4));
     EXPECT_FALSE(dec->Decode(kMinimalJpeg1x1, sizeof(kMinimalJpeg1x1),
-                             1, 0, dst.data(), 4));
+                             1, 0, dst.Data(), 4));
 }
 
 TEST(MjpegFrameDecoder, DimensionMismatchReturnsFalse)
@@ -173,11 +171,11 @@ TEST(MjpegFrameDecoder, DimensionMismatchReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(100 * 100 * 4, 0);
+    XBuffer<uint8_t> dst(100 * 100 * 4, 0);
     // stb_image will decode a 1x1 image, but decoder should reject dimension mismatch
     // (if stb can decode the minimal JPEG -- otherwise it fails at decode).
     EXPECT_FALSE(dec->Decode(kMinimalJpeg1x1, sizeof(kMinimalJpeg1x1),
-                             100, 100, dst.data(), 400));
+                             100, 100, dst.Data(), 400));
 }
 
 TEST(MjpegFrameDecoder, InsufficientOutputStrideReturnsFalse)
@@ -186,9 +184,9 @@ TEST(MjpegFrameDecoder, InsufficientOutputStrideReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(3, 0); // width * 4 would be 4
+    XBuffer<uint8_t> dst(3, 0); // width * 4 would be 4
     EXPECT_FALSE(dec->Decode(kMinimalJpeg1x1, sizeof(kMinimalJpeg1x1),
-                             1, 1, dst.data(), 3));
+                             1, 1, dst.Data(), 3));
 }
 
 // ===========================================================================

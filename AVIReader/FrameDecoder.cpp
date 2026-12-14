@@ -1,5 +1,4 @@
 #include "FrameDecoder.h"
-
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -121,7 +120,7 @@ static void WriteArgb(uint8_t *dst, uint32_t argb)
 static void InitializeFramePalette(uint32_t *colors, const avi::AviStreamInfo &info)
 {
     for (unsigned i = 0; i < 256; ++i)
-        colors[i] = i < info.palette.size() ? info.palette[i] : (0xff000000u | i * 0x010101u);
+        colors[i] = i < info.palette.Size() ? info.palette[i] : (0xff000000u | i * 0x010101u);
 }
 
 static bool UpdateFramePalette(uint32_t *current, const uint32_t *colors)
@@ -403,7 +402,7 @@ Rle8FrameDecoder::Rle8FrameDecoder(const avi::AviStreamInfo &info)
 
 void DeltaFrameDecoder::Reset()
 {
-    m_PreviousFrame.clear();
+    m_PreviousFrame.Clear();
     m_Width = 0;
     m_Height = 0;
     m_IndependentFrame = false;
@@ -414,20 +413,20 @@ size_t DeltaFrameDecoder::BeginFrame(uint8_t *output, int width, int height, int
     size_t frameBytes = 0;
     if (MulSizeOverflow(static_cast<size_t>(outputStride), static_cast<size_t>(height), frameBytes))
         return 0;
-    if (m_Width != width || m_Height != height || m_PreviousFrame.size() != frameBytes)
+    if (m_Width != width || m_Height != height || m_PreviousFrame.Size() != frameBytes)
     {
         m_Width = width;
         m_Height = height;
-        try { m_PreviousFrame.assign(frameBytes, 0); }
+        try { m_PreviousFrame.Assign(frameBytes, 0); }
         catch (...) { return 0; }
     }
-    memcpy(output, m_PreviousFrame.data(), frameBytes);
+    memcpy(output, m_PreviousFrame.Data(), frameBytes);
     return frameBytes;
 }
 
 void DeltaFrameDecoder::CommitFrame(const uint8_t *output, size_t frameBytes, bool independent)
 {
-    memcpy(m_PreviousFrame.data(), output, frameBytes);
+    memcpy(m_PreviousFrame.Data(), output, frameBytes);
     m_IndependentFrame = independent;
 }
 
@@ -445,7 +444,7 @@ bool Rle8FrameDecoder::Decode(const uint8_t *data, size_t dataSize,
     if (!HasValidOutputStride(width, outputStride))
         return false;
 
-    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.empty();
+    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.IsEmpty();
     const size_t frameBytes = BeginFrame(output, width, height, outputStride);
     if (frameBytes == 0)
         return false;
@@ -569,7 +568,7 @@ bool Rle4FrameDecoder::Decode(const uint8_t *data, size_t dataSize,
     if (!HasValidOutputStride(width, outputStride))
         return false;
 
-    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.empty();
+    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.IsEmpty();
     const size_t frameBytes = BeginFrame(output, width, height, outputStride);
     if (frameBytes == 0)
         return false;
@@ -1173,7 +1172,7 @@ bool Msvideo1FrameDecoder::Decode(const uint8_t *data, size_t dataSize,
     if ((outputStride % 4) != 0 || outputStride < width * 4)
         return false;
 
-    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.empty();
+    const bool firstFrame = m_Width != width || m_Height != height || m_PreviousFrame.IsEmpty();
     const size_t frameBytes = BeginFrame(output, width, height, outputStride);
     if (frameBytes == 0)
         return false;

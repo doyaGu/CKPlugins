@@ -12,10 +12,12 @@
  * - Negative tests for malformed files
  */
 
+#include "XBuffer.h"
+#include "XText.h"
+#include "XTextStream.h"
 #include "TestFramework.h"
 #include "BmpReader.h"
 #include <cstring>
-#include <vector>
 
 using namespace TestFramework;
 
@@ -35,12 +37,12 @@ struct BmpTestResult {
     BmpTestResult() : errorCode(-1), crc(0), width(0), height(0), bytesPerLine(0), hasAlpha(false) {}
 };
 
-static BmpTestResult readBmpFile(const std::string& path) {
+static BmpTestResult readBmpFile(const XText& path) {
     BmpTestResult result;
     BmpReader reader;
     CKBitmapProperties* props = nullptr;
 
-    result.errorCode = reader.ReadFile(const_cast<char*>(path.c_str()), &props);
+    result.errorCode = reader.ReadFile(const_cast<char*>(path.CStr()), &props);
 
     if (result.errorCode == 0 && props) {
         result.width = props->m_Format.Width;
@@ -85,27 +87,27 @@ static BmpTestResult readBmpMemory(const void* data, int size) {
     return result;
 }
 
-static void writeLe16(std::vector<CKBYTE>& bytes, size_t offset, CKWORD value) {
+static void writeLe16(XBuffer<CKBYTE>& bytes, size_t offset, CKWORD value) {
     bytes[offset] = static_cast<CKBYTE>(value & 0xFFU);
     bytes[offset + 1] = static_cast<CKBYTE>((value >> 8U) & 0xFFU);
 }
 
-static void writeLe32(std::vector<CKBYTE>& bytes, size_t offset, CKDWORD value) {
+static void writeLe32(XBuffer<CKBYTE>& bytes, size_t offset, CKDWORD value) {
     bytes[offset] = static_cast<CKBYTE>(value & 0xFFU);
     bytes[offset + 1] = static_cast<CKBYTE>((value >> 8U) & 0xFFU);
     bytes[offset + 2] = static_cast<CKBYTE>((value >> 16U) & 0xFFU);
     bytes[offset + 3] = static_cast<CKBYTE>((value >> 24U) & 0xFFU);
 }
 
-static std::vector<CKBYTE> makeIndexedRleBmp(CKWORD bitCount, CKDWORD compression,
-                                      const std::vector<CKBYTE>& rleData) {
+static XBuffer<CKBYTE> makeIndexedRleBmp(CKWORD bitCount, CKDWORD compression,
+                                      const XBuffer<CKBYTE>& rleData) {
     const CKDWORD paletteEntries = 1U << bitCount;
     const CKDWORD pixelDataOffset = 14U + 40U + paletteEntries * 4U;
-    std::vector<CKBYTE> bytes(pixelDataOffset + rleData.size(), 0);
+    XBuffer<CKBYTE> bytes(pixelDataOffset + rleData.Size(), 0);
 
     bytes[0] = 'B';
     bytes[1] = 'M';
-    writeLe32(bytes, 2, static_cast<CKDWORD>(bytes.size()));
+    writeLe32(bytes, 2, static_cast<CKDWORD>(bytes.Size()));
     writeLe32(bytes, 10, pixelDataOffset);
     writeLe32(bytes, 14, 40U);
     writeLe32(bytes, 18, 4U);
@@ -114,31 +116,31 @@ static std::vector<CKBYTE> makeIndexedRleBmp(CKWORD bitCount, CKDWORD compressio
     writeLe16(bytes, 28, bitCount);
     writeLe32(bytes, 30, compression);
     writeLe32(bytes, 46, paletteEntries);
-    std::memcpy(bytes.data() + pixelDataOffset, rleData.data(), rleData.size());
+    std::memcpy(bytes.Data() + pixelDataOffset, rleData.Data(), rleData.Size());
     return bytes;
 }
 
-static std::string getBmpTestImagePath(const std::string& filename) {
+static XText getBmpTestImagePath(const XText& filename) {
     return joinPath(joinPath(g_TestImagesDir, "bmp/images"), filename);
 }
 
-static std::string getBmpReferencePath(const std::string& filename) {
+static XText getBmpReferencePath(const XText& filename) {
     return joinPath(joinPath(g_TestReferenceDir, "bmp/images"), filename);
 }
 
 // Find reference CRC - first tries CKImageReader-specific CRCs, then falls back to external refs
-static bool findExpectedCrc(const std::string& inputName, uint32_t& outCrc) {
+static bool findExpectedCrc(const XText& inputName, uint32_t& outCrc) {
     // First, try CKImageReader-specific CRCs (preferred)
-    std::string key = "bmp/" + inputName;
+    XText key = "bmp/" + inputName;
     if (getReferenceCrc(key, outCrc)) {
         return true;
     }
 
     // Fall back to external reference files
-    std::string refDir = joinPath(g_TestReferenceDir, "bmp/images");
-    std::vector<std::string> files = listDirectory(refDir);
+    XText refDir = joinPath(g_TestReferenceDir, "bmp/images");
+    XBuffer<XText> files = listDirectory(refDir);
 
-    for (size_t i = 0; i < files.size(); ++i) {
+    for (size_t i = 0; i < files.Size(); ++i) {
         ReferenceInfo info = parseReferenceFilename(files[i]);
         if (info.valid && info.inputName == inputName) {
             outCrc = info.expectedCrc;
@@ -153,7 +155,7 @@ static bool findExpectedCrc(const std::string& inputName, uint32_t& outCrc) {
 //=============================================================================
 
 TEST(BmpReader, Core_1_Bit) {
-    std::string path = getBmpTestImagePath("Core_1_Bit.bmp");
+    XText path = getBmpTestImagePath("Core_1_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -168,7 +170,7 @@ TEST(BmpReader, Core_1_Bit) {
 }
 
 TEST(BmpReader, Core_4_Bit) {
-    std::string path = getBmpTestImagePath("Core_4_Bit.bmp");
+    XText path = getBmpTestImagePath("Core_4_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -181,7 +183,7 @@ TEST(BmpReader, Core_4_Bit) {
 }
 
 TEST(BmpReader, Core_8_Bit) {
-    std::string path = getBmpTestImagePath("Core_8_Bit.bmp");
+    XText path = getBmpTestImagePath("Core_8_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -198,7 +200,7 @@ TEST(BmpReader, Core_8_Bit) {
 //=============================================================================
 
 TEST(BmpReader, Info_1_Bit) {
-    std::string path = getBmpTestImagePath("Info_1_Bit.bmp");
+    XText path = getBmpTestImagePath("Info_1_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -211,7 +213,7 @@ TEST(BmpReader, Info_1_Bit) {
 }
 
 TEST(BmpReader, Info_1_Bit_TopDown) {
-    std::string path = getBmpTestImagePath("Info_1_Bit_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_1_Bit_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -224,7 +226,7 @@ TEST(BmpReader, Info_1_Bit_TopDown) {
 }
 
 TEST(BmpReader, Info_4_Bit) {
-    std::string path = getBmpTestImagePath("Info_4_Bit.bmp");
+    XText path = getBmpTestImagePath("Info_4_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -237,7 +239,7 @@ TEST(BmpReader, Info_4_Bit) {
 }
 
 TEST(BmpReader, Info_4_Bit_TopDown) {
-    std::string path = getBmpTestImagePath("Info_4_Bit_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_4_Bit_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -250,7 +252,7 @@ TEST(BmpReader, Info_4_Bit_TopDown) {
 }
 
 TEST(BmpReader, Info_8_Bit) {
-    std::string path = getBmpTestImagePath("Info_8_Bit.bmp");
+    XText path = getBmpTestImagePath("Info_8_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -263,7 +265,7 @@ TEST(BmpReader, Info_8_Bit) {
 }
 
 TEST(BmpReader, Info_8_Bit_TopDown) {
-    std::string path = getBmpTestImagePath("Info_8_Bit_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_8_Bit_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -280,7 +282,7 @@ TEST(BmpReader, Info_8_Bit_TopDown) {
 //=============================================================================
 
 TEST(BmpReader, RGB16_X1R5G5B5) {
-    std::string path = getBmpTestImagePath("Info_X1_R5_G5_B5.bmp");
+    XText path = getBmpTestImagePath("Info_X1_R5_G5_B5.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -293,7 +295,7 @@ TEST(BmpReader, RGB16_X1R5G5B5) {
 }
 
 TEST(BmpReader, RGB16_X1R5G5B5_TopDown) {
-    std::string path = getBmpTestImagePath("Info_X1_R5_G5_B5_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_X1_R5_G5_B5_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -306,7 +308,7 @@ TEST(BmpReader, RGB16_X1R5G5B5_TopDown) {
 }
 
 TEST(BmpReader, RGB16_Standard) {
-    std::string path = getBmpTestImagePath("rgb16.bmp");
+    XText path = getBmpTestImagePath("rgb16.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -319,7 +321,7 @@ TEST(BmpReader, RGB16_Standard) {
 }
 
 TEST(BmpReader, RGB16_565) {
-    std::string path = getBmpTestImagePath("rgb16-565.bmp");
+    XText path = getBmpTestImagePath("rgb16-565.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -332,7 +334,7 @@ TEST(BmpReader, RGB16_565) {
 }
 
 TEST(BmpReader, RGB16_231) {
-    std::string path = getBmpTestImagePath("rgb16-231.bmp");
+    XText path = getBmpTestImagePath("rgb16-231.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -345,7 +347,7 @@ TEST(BmpReader, RGB16_231) {
 }
 
 TEST(BmpReader, RGBA16_1924) {
-    std::string path = getBmpTestImagePath("rgba16-1924.bmp");
+    XText path = getBmpTestImagePath("rgba16-1924.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -362,7 +364,7 @@ TEST(BmpReader, RGBA16_1924) {
 //=============================================================================
 
 TEST(BmpReader, RGB24) {
-    std::string path = getBmpTestImagePath("rgb24.bmp");
+    XText path = getBmpTestImagePath("rgb24.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -375,7 +377,7 @@ TEST(BmpReader, RGB24) {
 }
 
 TEST(BmpReader, RGB24_ICC_Profile) {
-    std::string path = getBmpTestImagePath("rgb24prof.bmp");
+    XText path = getBmpTestImagePath("rgb24prof.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -384,7 +386,7 @@ TEST(BmpReader, RGB24_ICC_Profile) {
 }
 
 TEST(BmpReader, Info_R8G8B8) {
-    std::string path = getBmpTestImagePath("Info_R8_G8_B8.bmp");
+    XText path = getBmpTestImagePath("Info_R8_G8_B8.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -397,7 +399,7 @@ TEST(BmpReader, Info_R8G8B8) {
 }
 
 TEST(BmpReader, Info_R8G8B8_TopDown) {
-    std::string path = getBmpTestImagePath("Info_R8_G8_B8_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_R8_G8_B8_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -414,7 +416,7 @@ TEST(BmpReader, Info_R8G8B8_TopDown) {
 //=============================================================================
 
 TEST(BmpReader, RGB32) {
-    std::string path = getBmpTestImagePath("rgb32.bmp");
+    XText path = getBmpTestImagePath("rgb32.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -427,7 +429,7 @@ TEST(BmpReader, RGB32) {
 }
 
 TEST(BmpReader, RGB32_Bitfields) {
-    std::string path = getBmpTestImagePath("rgb32bf.bmp");
+    XText path = getBmpTestImagePath("rgb32bf.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -445,7 +447,7 @@ TEST(BmpReader, RGB32_Bitfields) {
 }
 
 TEST(BmpReader, RGB32_111110) {
-    std::string path = getBmpTestImagePath("rgb32-111110.bmp");
+    XText path = getBmpTestImagePath("rgb32-111110.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -461,7 +463,7 @@ TEST(BmpReader, RGB32_111110) {
 }
 
 TEST(BmpReader, RGBA32) {
-    std::string path = getBmpTestImagePath("rgba32.bmp");
+    XText path = getBmpTestImagePath("rgba32.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -474,7 +476,7 @@ TEST(BmpReader, RGBA32) {
 }
 
 TEST(BmpReader, RGBA32_61754) {
-    std::string path = getBmpTestImagePath("rgba32-61754.bmp");
+    XText path = getBmpTestImagePath("rgba32-61754.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -487,7 +489,7 @@ TEST(BmpReader, RGBA32_61754) {
 }
 
 TEST(BmpReader, Info_A8R8G8B8) {
-    std::string path = getBmpTestImagePath("Info_A8_R8_G8_B8.bmp");
+    XText path = getBmpTestImagePath("Info_A8_R8_G8_B8.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -500,7 +502,7 @@ TEST(BmpReader, Info_A8R8G8B8) {
 }
 
 TEST(BmpReader, Info_A8R8G8B8_TopDown) {
-    std::string path = getBmpTestImagePath("Info_A8_R8_G8_B8_Top_Down.bmp");
+    XText path = getBmpTestImagePath("Info_A8_R8_G8_B8_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -517,7 +519,7 @@ TEST(BmpReader, Info_A8R8G8B8_TopDown) {
 //=============================================================================
 
 TEST(BmpReader, V3_A1R5G5B5) {
-    std::string path = getBmpTestImagePath("V3_A1_R5_G5_B5.bmp");
+    XText path = getBmpTestImagePath("V3_A1_R5_G5_B5.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -530,7 +532,7 @@ TEST(BmpReader, V3_A1R5G5B5) {
 }
 
 TEST(BmpReader, V3_A1R5G5B5_TopDown) {
-    std::string path = getBmpTestImagePath("V3_A1_R5_G5_B5_Top_Down.bmp");
+    XText path = getBmpTestImagePath("V3_A1_R5_G5_B5_Top_Down.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -543,7 +545,7 @@ TEST(BmpReader, V3_A1R5G5B5_TopDown) {
 }
 
 TEST(BmpReader, V3_A4R4G4B4) {
-    std::string path = getBmpTestImagePath("V3_A4_R4_G4_B4.bmp");
+    XText path = getBmpTestImagePath("V3_A4_R4_G4_B4.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -556,7 +558,7 @@ TEST(BmpReader, V3_A4R4G4B4) {
 }
 
 TEST(BmpReader, V3_R5G6B5) {
-    std::string path = getBmpTestImagePath("V3_R5_G6_B5.bmp");
+    XText path = getBmpTestImagePath("V3_R5_G6_B5.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -569,7 +571,7 @@ TEST(BmpReader, V3_R5G6B5) {
 }
 
 TEST(BmpReader, V3_X4R4G4B4) {
-    std::string path = getBmpTestImagePath("V3_X4_R4_G4_B4.bmp");
+    XText path = getBmpTestImagePath("V3_X4_R4_G4_B4.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -582,7 +584,7 @@ TEST(BmpReader, V3_X4R4G4B4) {
 }
 
 TEST(BmpReader, V3_X8R8G8B8) {
-    std::string path = getBmpTestImagePath("V3_X8_R8_G8_B8.bmp");
+    XText path = getBmpTestImagePath("V3_X8_R8_G8_B8.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -599,7 +601,7 @@ TEST(BmpReader, V3_X8R8G8B8) {
 //=============================================================================
 
 TEST(BmpReader, V4_24Bit) {
-    std::string path = getBmpTestImagePath("V4_24_Bit.bmp");
+    XText path = getBmpTestImagePath("V4_24_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -612,7 +614,7 @@ TEST(BmpReader, V4_24Bit) {
 }
 
 TEST(BmpReader, V5_24Bit) {
-    std::string path = getBmpTestImagePath("V5_24_Bit.bmp");
+    XText path = getBmpTestImagePath("V5_24_Bit.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -625,7 +627,7 @@ TEST(BmpReader, V5_24Bit) {
 }
 
 TEST(BmpReader, Pal8_V4) {
-    std::string path = getBmpTestImagePath("pal8v4.bmp");
+    XText path = getBmpTestImagePath("pal8v4.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -638,7 +640,7 @@ TEST(BmpReader, Pal8_V4) {
 }
 
 TEST(BmpReader, Pal8_V5) {
-    std::string path = getBmpTestImagePath("pal8v5.bmp");
+    XText path = getBmpTestImagePath("pal8v5.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -655,7 +657,7 @@ TEST(BmpReader, Pal8_V5) {
 //=============================================================================
 
 TEST(BmpReader, Pal8_RLE) {
-    std::string path = getBmpTestImagePath("pal8rle.bmp");
+    XText path = getBmpTestImagePath("pal8rle.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -668,7 +670,7 @@ TEST(BmpReader, Pal8_RLE) {
 }
 
 TEST(BmpReader, Pal4_RLE) {
-    std::string path = getBmpTestImagePath("pal4rle.bmp");
+    XText path = getBmpTestImagePath("pal4rle.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -682,7 +684,7 @@ TEST(BmpReader, Pal4_RLE) {
 
 TEST(BmpReader, Pal4_RLE_Cut) {
     // RLE with early termination
-    std::string path = getBmpTestImagePath("pal4rlecut.bmp");
+    XText path = getBmpTestImagePath("pal4rlecut.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -695,7 +697,7 @@ TEST(BmpReader, Pal4_RLE_Cut) {
 }
 
 TEST(BmpReader, Pal4_RLE_Transparency) {
-    std::string path = getBmpTestImagePath("pal4rletrns.bmp");
+    XText path = getBmpTestImagePath("pal4rletrns.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -708,24 +710,24 @@ TEST(BmpReader, Pal4_RLE_Transparency) {
 }
 
 TEST(BmpReader, RejectsTruncatedRLE4AbsoluteRun) {
-    const std::vector<CKBYTE> bmp = makeIndexedRleBmp(4, BI_RLE4, {0, 4, 0x12});
-    const BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    const XBuffer<CKBYTE> bmp = makeIndexedRleBmp(4, BI_RLE4, {0, 4, 0x12});
+    const BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
 
     ASSERT_EQ(CKBITMAPERROR_FILECORRUPTED, result.errorCode);
 }
 
 TEST(BmpReader, RejectsTruncatedRLE8AbsoluteRun) {
-    const std::vector<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {0, 3, 1, 2});
-    const BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    const XBuffer<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {0, 3, 1, 2});
+    const BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
 
     ASSERT_EQ(CKBITMAPERROR_FILECORRUPTED, result.errorCode);
 }
 
 TEST(BmpReader, RLEIgnoresOversizedImageSize) {
     // Some writers store the uncompressed size in biSizeImage for RLE data.
-    std::vector<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {4, 1, 0, 1});
+    XBuffer<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {4, 1, 0, 1});
     writeLe32(bmp, 34, 4096U);
-    const BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    const BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
 
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(4, result.width);
@@ -733,8 +735,8 @@ TEST(BmpReader, RLEIgnoresOversizedImageSize) {
 }
 
 TEST(BmpReader, RLEDeltaPastLastRowEndsImage) {
-    const std::vector<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {2, 1, 0, 2, 0, 1, 0, 1});
-    const BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    const XBuffer<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {2, 1, 0, 2, 0, 1, 0, 1});
+    const BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
 
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(4, result.width);
@@ -745,7 +747,7 @@ TEST(BmpReader, RLEDeltaPastLastRowEndsImage) {
 //=============================================================================
 
 TEST(BmpReader, Pal2) {
-    std::string path = getBmpTestImagePath("pal2.bmp");
+    XText path = getBmpTestImagePath("pal2.bmp");
     if (!fileExists(path)) {
         // 2-bit BMP is non-standard - if file doesn't exist, test passes (no skip)
         ASSERT_TRUE(true);
@@ -758,7 +760,7 @@ TEST(BmpReader, Pal2) {
 }
 
 TEST(BmpReader, Pal2Color) {
-    std::string path = getBmpTestImagePath("pal2color.bmp");
+    XText path = getBmpTestImagePath("pal2color.bmp");
     if (!fileExists(path)) {
         // 2-bit BMP is non-standard - if file doesn't exist, test passes (no skip)
         ASSERT_TRUE(true);
@@ -772,7 +774,7 @@ TEST(BmpReader, Pal2Color) {
 
 TEST(BmpReader, Pal8_BadIndex) {
     // Palette index out of bounds - should still load but output is undefined
-    std::string path = getBmpTestImagePath("pal8badindex.bmp");
+    XText path = getBmpTestImagePath("pal8badindex.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -784,7 +786,7 @@ TEST(BmpReader, Pal8_BadIndex) {
 }
 
 TEST(BmpReader, ImageMagick_InvalidRunLength) {
-    std::string path = getBmpTestImagePath("imagemagick_invalid_run_length_issue_2321.bmp");
+    XText path = getBmpTestImagePath("imagemagick_invalid_run_length_issue_2321.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -798,13 +800,13 @@ TEST(BmpReader, ImageMagick_InvalidRunLength) {
 //=============================================================================
 
 TEST(BmpReader, ReadMemory_RGB24) {
-    std::string path = getBmpTestImagePath("rgb24.bmp");
+    XText path = getBmpTestImagePath("rgb24.bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
-    std::vector<uint8_t> data = readBinaryFile(path);
-    ASSERT_TRUE(!data.empty());
+    XBuffer<uint8_t> data = readBinaryFile(path);
+    ASSERT_TRUE(!data.IsEmpty());
 
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
 
     uint32_t expectedCrc;
@@ -818,7 +820,7 @@ TEST(BmpReader, ReadMemory_RGB24) {
 //=============================================================================
 
 TEST(BmpReader, Bad_BadBitCount) {
-    std::string path = getBmpTestImagePath("Bad_badbitcount.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_badbitcount.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -826,7 +828,7 @@ TEST(BmpReader, Bad_BadBitCount) {
 }
 
 TEST(BmpReader, Bad_BadPlanes) {
-    std::string path = getBmpTestImagePath("Bad_badplanes.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_badplanes.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -834,7 +836,7 @@ TEST(BmpReader, Bad_BadPlanes) {
 }
 
 TEST(BmpReader, Bad_ClrsUsed) {
-    std::string path = getBmpTestImagePath("Bad_clrsUsed.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_clrsUsed.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -842,7 +844,7 @@ TEST(BmpReader, Bad_ClrsUsed) {
 }
 
 TEST(BmpReader, Bad_Height) {
-    std::string path = getBmpTestImagePath("Bad_height.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_height.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -850,7 +852,7 @@ TEST(BmpReader, Bad_Height) {
 }
 
 TEST(BmpReader, Bad_Width) {
-    std::string path = getBmpTestImagePath("Bad_width.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_width.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -858,7 +860,7 @@ TEST(BmpReader, Bad_Width) {
 }
 
 TEST(BmpReader, Bad_OversizePalette) {
-    std::string path = getBmpTestImagePath("Bad_pal8oversizepal.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_pal8oversizepal.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -866,7 +868,7 @@ TEST(BmpReader, Bad_OversizePalette) {
 }
 
 TEST(BmpReader, Bad_ReallyBig) {
-    std::string path = getBmpTestImagePath("Bad_reallybig.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_reallybig.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -874,7 +876,7 @@ TEST(BmpReader, Bad_ReallyBig) {
 }
 
 TEST(BmpReader, Bad_RleTopDown) {
-    std::string path = getBmpTestImagePath("Bad_rletopdown.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_rletopdown.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -885,7 +887,7 @@ TEST(BmpReader, Bad_RleTopDown) {
 }
 
 TEST(BmpReader, Bad_ShortFile) {
-    std::string path = getBmpTestImagePath("Bad_shortfile.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_shortfile.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -895,7 +897,7 @@ TEST(BmpReader, Bad_ShortFile) {
 }
 
 TEST(BmpReader, Bad_UnusualExtendBufferUsage) {
-    std::string path = getBmpTestImagePath("Bad_unusual_extend_buffer_usage.bad_bmp");
+    XText path = getBmpTestImagePath("Bad_unusual_extend_buffer_usage.bad_bmp");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     BmpTestResult result = readBmpFile(path);
@@ -907,13 +909,13 @@ TEST(BmpReader, Bad_UnusualExtendBufferUsage) {
 //=============================================================================
 
 TEST(BmpReader, SaveLoad_RGB24_Roundtrip) {
-    std::string inputPath = getBmpTestImagePath("rgb24.bmp");
+    XText inputPath = getBmpTestImagePath("rgb24.bmp");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     // Read original
     BmpReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -922,9 +924,9 @@ TEST(BmpReader, SaveLoad_RGB24_Roundtrip) {
     uint32_t originalCrc = CRC32::compute(props1->m_Format.Image, imageSize);
 
     // Save to new file - SaveFile returns file size on success, 0 on failure
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_rgb24.bmp");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_rgb24.bmp");
     BmpReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     // Clean up props1
@@ -933,7 +935,7 @@ TEST(BmpReader, SaveLoad_RGB24_Roundtrip) {
     // Read back
     BmpReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -947,12 +949,12 @@ TEST(BmpReader, SaveLoad_RGB24_Roundtrip) {
 }
 
 TEST(BmpReader, SaveLoad_RGBA32_Roundtrip) {
-    std::string inputPath = getBmpTestImagePath("rgba32.bmp");
+    XText inputPath = getBmpTestImagePath("rgba32.bmp");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     BmpReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -964,16 +966,16 @@ TEST(BmpReader, SaveLoad_RGBA32_Roundtrip) {
     BmpBitmapProperties* bmpProps = static_cast<BmpBitmapProperties*>(props1);
     bmpProps->m_BitDepth = 32;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_rgba32.bmp");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_rgba32.bmp");
     BmpReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     ImageReader::FreeBitmapData(props1);
 
     BmpReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -989,12 +991,12 @@ TEST(BmpReader, SaveLoad_RGBA32_Roundtrip) {
 }
 
 TEST(BmpReader, SaveLoad_RGB16_Writes16BitBmp) {
-    std::string inputPath = getBmpTestImagePath("rgb24.bmp");
+    XText inputPath = getBmpTestImagePath("rgb24.bmp");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     BmpReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
     int origWidth = props1->m_Format.Width;
@@ -1003,15 +1005,15 @@ TEST(BmpReader, SaveLoad_RGB16_Writes16BitBmp) {
     BmpBitmapProperties* bmpProps = static_cast<BmpBitmapProperties*>(props1);
     bmpProps->m_BitDepth = 16;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_rgb16.bmp");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_rgb16.bmp");
     BmpReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);
 
     ImageReader::FreeBitmapData(props1);
 
-    std::vector<uint8_t> data = readBinaryFile(outputPath);
-    ASSERT_TRUE(data.size() >= 54);
+    XBuffer<uint8_t> data = readBinaryFile(outputPath);
+    ASSERT_TRUE(data.Size() >= 54);
     ASSERT_EQ(16, static_cast<int>(data[28] | (data[29] << 8)));
 
     BmpTestResult result = readBmpFile(outputPath);
@@ -1048,8 +1050,8 @@ struct BmpInfoHeader {
 };
 #pragma pack(pop)
 
-static std::vector<uint8_t> generateBmpRGB24(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateBmpRGB24(int width, int height) {
+    XBuffer<uint8_t> data;
     
     int rowSize = (width * 3 + 3) & ~3;
     int imageSize = rowSize * height;
@@ -1070,26 +1072,26 @@ static std::vector<uint8_t> generateBmpRGB24(int width, int height) {
     ih.sizeImage = imageSize;
     
     const uint8_t* fhBytes = reinterpret_cast<const uint8_t*>(&fh);
-    data.insert(data.end(), fhBytes, fhBytes + 14);
+    data.Append(fhBytes, fhBytes + 14);
     const uint8_t* ihBytes = reinterpret_cast<const uint8_t*>(&ih);
-    data.insert(data.end(), ihBytes, ihBytes + 40);
+    data.Append(ihBytes, ihBytes + 40);
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y) % 256)); // B
-            data.push_back(static_cast<uint8_t>((x * 2) % 256)); // G
-            data.push_back(static_cast<uint8_t>((y * 2) % 256)); // R
+            data.PushBack(static_cast<uint8_t>((x + y) % 256)); // B
+            data.PushBack(static_cast<uint8_t>((x * 2) % 256)); // G
+            data.PushBack(static_cast<uint8_t>((y * 2) % 256)); // R
         }
         // Padding
         int pad = rowSize - width * 3;
-        for (int p = 0; p < pad; ++p) data.push_back(0);
+        for (int p = 0; p < pad; ++p) data.PushBack(0);
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateBmpRGBA32(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateBmpRGBA32(int width, int height) {
+    XBuffer<uint8_t> data;
     
     int rowSize = width * 4;
     int imageSize = rowSize * height;
@@ -1110,24 +1112,24 @@ static std::vector<uint8_t> generateBmpRGBA32(int width, int height) {
     ih.sizeImage = imageSize;
     
     const uint8_t* fhBytes = reinterpret_cast<const uint8_t*>(&fh);
-    data.insert(data.end(), fhBytes, fhBytes + 14);
+    data.Append(fhBytes, fhBytes + 14);
     const uint8_t* ihBytes = reinterpret_cast<const uint8_t*>(&ih);
-    data.insert(data.end(), ihBytes, ihBytes + 40);
+    data.Append(ihBytes, ihBytes + 40);
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y) % 256)); // B
-            data.push_back(static_cast<uint8_t>((x * 2) % 256)); // G
-            data.push_back(static_cast<uint8_t>((y * 2) % 256)); // R
-            data.push_back(static_cast<uint8_t>(255 - (x * y) % 256)); // A
+            data.PushBack(static_cast<uint8_t>((x + y) % 256)); // B
+            data.PushBack(static_cast<uint8_t>((x * 2) % 256)); // G
+            data.PushBack(static_cast<uint8_t>((y * 2) % 256)); // R
+            data.PushBack(static_cast<uint8_t>(255 - (x * y) % 256)); // A
         }
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateBmp8bit(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateBmp8bit(int width, int height) {
+    XBuffer<uint8_t> data;
     
     int rowSize = (width + 3) & ~3;
     int imageSize = rowSize * height;
@@ -1150,31 +1152,31 @@ static std::vector<uint8_t> generateBmp8bit(int width, int height) {
     ih.clrUsed = 256;
     
     const uint8_t* fhBytes = reinterpret_cast<const uint8_t*>(&fh);
-    data.insert(data.end(), fhBytes, fhBytes + 14);
+    data.Append(fhBytes, fhBytes + 14);
     const uint8_t* ihBytes = reinterpret_cast<const uint8_t*>(&ih);
-    data.insert(data.end(), ihBytes, ihBytes + 40);
+    data.Append(ihBytes, ihBytes + 40);
     
     // Grayscale palette
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(0);
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(0);
     }
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y * 2) % 256));
+            data.PushBack(static_cast<uint8_t>((x + y * 2) % 256));
         }
         int pad = rowSize - width;
-        for (int p = 0; p < pad; ++p) data.push_back(0);
+        for (int p = 0; p < pad; ++p) data.PushBack(0);
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateBmpTopDown24(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateBmpTopDown24(int width, int height) {
+    XBuffer<uint8_t> data;
     
     int rowSize = (width * 3 + 3) & ~3;
     int imageSize = rowSize * height;
@@ -1195,146 +1197,146 @@ static std::vector<uint8_t> generateBmpTopDown24(int width, int height) {
     ih.sizeImage = imageSize;
     
     const uint8_t* fhBytes = reinterpret_cast<const uint8_t*>(&fh);
-    data.insert(data.end(), fhBytes, fhBytes + 14);
+    data.Append(fhBytes, fhBytes + 14);
     const uint8_t* ihBytes = reinterpret_cast<const uint8_t*>(&ih);
-    data.insert(data.end(), ihBytes, ihBytes + 40);
+    data.Append(ihBytes, ihBytes + 40);
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>(x % 256));
-            data.push_back(static_cast<uint8_t>(y % 256));
-            data.push_back(static_cast<uint8_t>((x + y) % 256));
+            data.PushBack(static_cast<uint8_t>(x % 256));
+            data.PushBack(static_cast<uint8_t>(y % 256));
+            data.PushBack(static_cast<uint8_t>((x + y) % 256));
         }
         int pad = rowSize - width * 3;
-        for (int p = 0; p < pad; ++p) data.push_back(0);
+        for (int p = 0; p < pad; ++p) data.PushBack(0);
     }
     
     return data;
 }
 
 TEST(BmpReader, Generated_1x1_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(1, 1);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(1, 1);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(BmpReader, Generated_1x1_RGBA32) {
-    std::vector<uint8_t> bmp = generateBmpRGBA32(1, 1);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGBA32(1, 1);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(BmpReader, Generated_1x1_8bit) {
-    std::vector<uint8_t> bmp = generateBmp8bit(1, 1);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmp8bit(1, 1);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(BmpReader, Generated_2x2_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(2, 2);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(2, 2);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(2, result.width);
     ASSERT_EQ(2, result.height);
 }
 
 TEST(BmpReader, Generated_3x3_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(3, 3);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(3, 3);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(3, result.width);
     ASSERT_EQ(3, result.height);
 }
 
 TEST(BmpReader, Generated_7x11_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(7, 11);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(7, 11);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(7, result.width);
     ASSERT_EQ(11, result.height);
 }
 
 TEST(BmpReader, Generated_16x16_8bit) {
-    std::vector<uint8_t> bmp = generateBmp8bit(16, 16);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmp8bit(16, 16);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
 }
 
 TEST(BmpReader, Generated_100x100_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(100, 100);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(100, 100);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(100, result.height);
 }
 
 TEST(BmpReader, Generated_256x256_8bit) {
-    std::vector<uint8_t> bmp = generateBmp8bit(256, 256);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmp8bit(256, 256);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(256, result.width);
     ASSERT_EQ(256, result.height);
 }
 
 TEST(BmpReader, Generated_256x256_RGBA32) {
-    std::vector<uint8_t> bmp = generateBmpRGBA32(256, 256);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGBA32(256, 256);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(256, result.width);
     ASSERT_EQ(256, result.height);
 }
 
 TEST(BmpReader, Generated_TopDown_32x32) {
-    std::vector<uint8_t> bmp = generateBmpTopDown24(32, 32);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpTopDown24(32, 32);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
 }
 
 TEST(BmpReader, Generated_TopDown_100x50) {
-    std::vector<uint8_t> bmp = generateBmpTopDown24(100, 50);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpTopDown24(100, 50);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(50, result.height);
 }
 
 TEST(BmpReader, Generated_WideImage_512x8) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(512, 8);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(512, 8);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(512, result.width);
     ASSERT_EQ(8, result.height);
 }
 
 TEST(BmpReader, Generated_TallImage_8x512) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(8, 512);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(8, 512);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(8, result.width);
     ASSERT_EQ(512, result.height);
 }
 
 TEST(BmpReader, Generated_NonPow2_37x53) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(37, 53);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(37, 53);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(37, result.width);
     ASSERT_EQ(53, result.height);
 }
 
 TEST(BmpReader, Generated_PrimeSize_127x131) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(127, 131);
-    BmpTestResult result = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    XBuffer<uint8_t> bmp = generateBmpRGB24(127, 131);
+    BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(127, result.width);
     ASSERT_EQ(131, result.height);
@@ -1345,86 +1347,86 @@ TEST(BmpReader, Generated_PrimeSize_127x131) {
 //=============================================================================
 
 TEST(BmpReader, Negative_TruncatedFileHeader) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Truncate to just a few bytes
-    data.resize(10);
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    data.Resize(10);
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_TruncatedInfoHeader) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Truncate after file header
-    data.resize(14 + 20);
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    data.Resize(14 + 20);
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_TruncatedPixelData) {
-    std::vector<uint8_t> data = generateBmpRGB24(16, 16);
+    XBuffer<uint8_t> data = generateBmpRGB24(16, 16);
     // Truncate pixel data
-    data.resize(14 + 40 + 50);
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    data.Resize(14 + 40 + 50);
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     // Reader may either reject or partially decode - both are acceptable
     // The important thing is it doesn't crash
     ASSERT_TRUE(result.errorCode != 0 || result.width == 16);
 }
 
 TEST(BmpReader, Negative_TruncatedPalette) {
-    std::vector<uint8_t> data = generateBmp8bit(16, 16);
+    XBuffer<uint8_t> data = generateBmp8bit(16, 16);
     // Truncate in the middle of palette
-    data.resize(14 + 40 + 128);
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    data.Resize(14 + 40 + 128);
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_InvalidBitCount) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set invalid bit count (7 is not valid)
     data[28] = 7;
     data[29] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_ZeroPlanes) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set planes to 0
     data[26] = 0;
     data[27] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_ManyPlanes) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set planes to 2
     data[26] = 2;
     data[27] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_BadOffBits) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set offBits to value larger than file
     data[10] = 0xFF;
     data[11] = 0xFF;
     data[12] = 0xFF;
     data[13] = 0x00;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     // Reader may either reject or use default offset - test for no crash
     ASSERT_TRUE(result.errorCode != 0 || result.width == 4);
 }
 
 TEST(BmpReader, Negative_ZeroOffBits) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set offBits to 0
     data[10] = 0;
     data[11] = 0;
     data[12] = 0;
     data[13] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -1440,40 +1442,40 @@ TEST(BmpReader, Negative_OneByte) {
 }
 
 TEST(BmpReader, Negative_ZeroWidth) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set width to 0
     data[18] = 0;
     data[19] = 0;
     data[20] = 0;
     data[21] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_ZeroHeight) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set height to 0
     data[22] = 0;
     data[23] = 0;
     data[24] = 0;
     data[25] = 0;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_NegativeWidth) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set width to -1
     data[18] = 0xFF;
     data[19] = 0xFF;
     data[20] = 0xFF;
     data[21] = 0xFF;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(BmpReader, Negative_VeryLargeDimensions) {
-    std::vector<uint8_t> data = generateBmpRGB24(4, 4);
+    XBuffer<uint8_t> data = generateBmpRGB24(4, 4);
     // Set dimensions to INT32_MAX
     data[18] = 0xFF;
     data[19] = 0xFF;
@@ -1483,7 +1485,7 @@ TEST(BmpReader, Negative_VeryLargeDimensions) {
     data[23] = 0xFF;
     data[24] = 0xFF;
     data[25] = 0x7F;
-    BmpTestResult result = readBmpMemory(data.data(), static_cast<int>(data.size()));
+    BmpTestResult result = readBmpMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -1492,17 +1494,17 @@ TEST(BmpReader, Negative_VeryLargeDimensions) {
 //=============================================================================
 
 TEST(BmpReader, MemoryFileConsistency_RGB24) {
-    std::vector<uint8_t> bmp = generateBmpRGB24(32, 32);
+    XBuffer<uint8_t> bmp = generateBmpRGB24(32, 32);
     
     // Read from memory
-    BmpTestResult memResult = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    BmpTestResult memResult = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
     // Save to temp file
-    std::string tempPath = joinPath(g_TestOutputDir, "consistency_test.bmp");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "consistency_test.bmp");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(bmp.data(), 1, bmp.size(), f);
+        fwrite(bmp.Data(), 1, bmp.Size(), f);
         fclose(f);
         
         // Read from file
@@ -1517,15 +1519,15 @@ TEST(BmpReader, MemoryFileConsistency_RGB24) {
 }
 
 TEST(BmpReader, MemoryFileConsistency_8bit) {
-    std::vector<uint8_t> bmp = generateBmp8bit(64, 64);
+    XBuffer<uint8_t> bmp = generateBmp8bit(64, 64);
     
-    BmpTestResult memResult = readBmpMemory(bmp.data(), static_cast<int>(bmp.size()));
+    BmpTestResult memResult = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
-    std::string tempPath = joinPath(g_TestOutputDir, "consistency_test_8bit.bmp");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "consistency_test_8bit.bmp");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(bmp.data(), 1, bmp.size(), f);
+        fwrite(bmp.Data(), 1, bmp.Size(), f);
         fclose(f);
         
         BmpTestResult fileResult = readBmpFile(tempPath);
@@ -1580,9 +1582,9 @@ TEST(BmpReader, DefaultSavePropertiesIndependentOfReads) {
     wanted.m_BitDepth = 32;
     reader.SetBitmapDefaultProperties(&wanted);
 
-    const std::vector<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {4, 1, 0, 1});
+    const XBuffer<CKBYTE> bmp = makeIndexedRleBmp(8, BI_RLE8, {4, 1, 0, 1});
     CKBitmapProperties* read = nullptr;
-    ASSERT_EQ(0, reader.ReadMemory(const_cast<CKBYTE*>(bmp.data()), static_cast<int>(bmp.size()), &read));
+    ASSERT_EQ(0, reader.ReadMemory(const_cast<CKBYTE*>(bmp.Data()), static_cast<int>(bmp.Size()), &read));
 
     CKBitmapProperties* defaults = nullptr;
     reader.GetBitmapDefaultProperties(&defaults);
@@ -1635,11 +1637,11 @@ TEST(BmpReader, MultipleInstancesIndependent) {
     BmpReader reader1;
     BmpReader reader2;
     
-    std::vector<uint8_t> bmp1 = generateBmpRGB24(16, 16);
-    std::vector<uint8_t> bmp2 = generateBmpRGB24(32, 32);
+    XBuffer<uint8_t> bmp1 = generateBmpRGB24(16, 16);
+    XBuffer<uint8_t> bmp2 = generateBmpRGB24(32, 32);
     
-    BmpTestResult result1 = readBmpMemory(bmp1.data(), static_cast<int>(bmp1.size()));
-    BmpTestResult result2 = readBmpMemory(bmp2.data(), static_cast<int>(bmp2.size()));
+    BmpTestResult result1 = readBmpMemory(bmp1.Data(), static_cast<int>(bmp1.Size()));
+    BmpTestResult result2 = readBmpMemory(bmp2.Data(), static_cast<int>(bmp2.Size()));
     
     ASSERT_EQ(0, result1.errorCode);
     ASSERT_EQ(0, result2.errorCode);
@@ -1649,11 +1651,11 @@ TEST(BmpReader, MultipleInstancesIndependent) {
 
 TEST(BmpReader, ReaderReuse) {
     BmpReader reader;
-    std::vector<uint8_t> bmp1 = generateBmpRGB24(8, 8);
-    std::vector<uint8_t> bmp2 = generateBmpRGB24(16, 16);
+    XBuffer<uint8_t> bmp1 = generateBmpRGB24(8, 8);
+    XBuffer<uint8_t> bmp2 = generateBmpRGB24(16, 16);
     
     CKBitmapProperties* props1 = nullptr;
-    int err1 = reader.ReadMemory(bmp1.data(), static_cast<int>(bmp1.size()), &props1);
+    int err1 = reader.ReadMemory(bmp1.Data(), static_cast<int>(bmp1.Size()), &props1);
     ASSERT_EQ(0, err1);
     if (props1) {
         ASSERT_EQ(8, props1->m_Format.Width);
@@ -1661,7 +1663,7 @@ TEST(BmpReader, ReaderReuse) {
     }
     
     CKBitmapProperties* props2 = nullptr;
-    int err2 = reader.ReadMemory(bmp2.data(), static_cast<int>(bmp2.size()), &props2);
+    int err2 = reader.ReadMemory(bmp2.Data(), static_cast<int>(bmp2.Size()), &props2);
     ASSERT_EQ(0, err2);
     if (props2) {
         ASSERT_EQ(16, props2->m_Format.Width);
@@ -1676,7 +1678,7 @@ TEST(BmpReader, ReaderReuse) {
 
 // Files known to use unsupported BMP features (2-bit palette, etc.)
 // These must be rejected and leave no decoded image.
-static bool isKnownUnsupportedBmp(const std::string& filename) {
+static bool isKnownUnsupportedBmp(const XText& filename) {
     // 2-bit paletted BMPs are not commonly supported
     if (filename == "pal2.bmp" || filename == "pal2color.bmp") return true;
     return false;
@@ -1685,18 +1687,18 @@ static bool isKnownUnsupportedBmp(const std::string& filename) {
 TEST(BmpReader, AllBmpFixtures_MustDecode) {
     // Test all .bmp files in the corpus - they must decode without error
     // and match their reference CRC if one exists
-    std::string bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
+    XText bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
     if (!directoryExists(bmpDir)) FAIL_TEST("BMP images directory not found");
     
-    std::vector<std::string> bmpFiles = collectFilesWithExtension(bmpDir, ".bmp");
-    if (bmpFiles.empty()) FAIL_TEST("No BMP files found in corpus");
+    XBuffer<XText> bmpFiles = collectFilesWithExtension(bmpDir, ".bmp");
+    if (bmpFiles.IsEmpty()) FAIL_TEST("No BMP files found in corpus");
     
     CorpusTestStats stats;
-    std::vector<std::string> missingCrcs;
+    XBuffer<XText> missingCrcs;
     
-    for (size_t i = 0; i < bmpFiles.size(); ++i) {
-        const std::string& filename = bmpFiles[i];
-        std::string filepath = joinPath(bmpDir, filename);
+    for (size_t i = 0; i < bmpFiles.Size(); ++i) {
+        const XText& filename = bmpFiles[i];
+        XText filepath = joinPath(bmpDir, filename);
         
         BmpTestResult result = readBmpFile(filepath);
         
@@ -1705,14 +1707,14 @@ TEST(BmpReader, AllBmpFixtures_MustDecode) {
             if (isKnownUnsupportedBmp(filename)) {
                 BmpReader reader;
                 CKBitmapProperties *properties = nullptr;
-                ASSERT_TRUE(reader.ReadFile(const_cast<char *>(filepath.c_str()), &properties) != 0);
+                ASSERT_TRUE(reader.ReadFile(const_cast<char *>(filepath.CStr()), &properties) != 0);
                 ASSERT_TRUE(properties != nullptr);
                 ASSERT_TRUE(properties->m_Format.Image == nullptr);
                 ASSERT_TRUE(properties->m_Data == nullptr);
                 stats.recordPass();
                 continue;
             }
-            stats.recordFail(filename, "decode failed with error " + std::to_string(result.errorCode));
+            stats.recordFail(filename, "decode failed with error " + XNumberText(result.errorCode));
             continue;
         }
         
@@ -1726,31 +1728,31 @@ TEST(BmpReader, AllBmpFixtures_MustDecode) {
         uint32_t expectedCrc;
         if (findExpectedCrc(filename, expectedCrc)) {
             if (result.crc != expectedCrc) {
-                std::ostringstream oss;
+                XTextStream oss;
                 oss << "CRC mismatch: expected " << std::hex << expectedCrc 
                     << " got " << result.crc;
-                stats.recordFail(filename, oss.str());
+                stats.recordFail(filename, oss.Text());
                 continue;
             }
         } else {
-            missingCrcs.push_back(filename);
+            missingCrcs.PushBack(filename);
         }
         
         stats.recordPass();
     }
     
     // Report missing CRCs (informational, not failure)
-    if (!missingCrcs.empty()) {
-        printf("    NOTE: %zu files have no reference CRC\n", missingCrcs.size());
+    if (!missingCrcs.IsEmpty()) {
+        printf("    NOTE: %zu files have no reference CRC\n", missingCrcs.Size());
     }
     
     // Report results
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     // Fail if any fixtures failed
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1758,29 +1760,29 @@ TEST(BmpReader, AllBmpFixtures_MustDecode) {
 
 TEST(BmpReader, AllBmpFixtures_MemoryConsistency) {
     // Verify file reading and memory reading produce identical results
-    std::string bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
+    XText bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
     if (!directoryExists(bmpDir)) FAIL_TEST("BMP images directory not found");
     
-    std::vector<std::string> bmpFiles = collectFilesWithExtension(bmpDir, ".bmp");
-    if (bmpFiles.empty()) FAIL_TEST("No BMP files found in corpus");
+    XBuffer<XText> bmpFiles = collectFilesWithExtension(bmpDir, ".bmp");
+    if (bmpFiles.IsEmpty()) FAIL_TEST("No BMP files found in corpus");
     
     CorpusTestStats stats;
     
-    for (size_t i = 0; i < bmpFiles.size(); ++i) {
-        const std::string& filename = bmpFiles[i];
-        std::string filepath = joinPath(bmpDir, filename);
+    for (size_t i = 0; i < bmpFiles.Size(); ++i) {
+        const XText& filename = bmpFiles[i];
+        XText filepath = joinPath(bmpDir, filename);
         
         // Read via file
         BmpTestResult fileResult = readBmpFile(filepath);
         
         // Read file into memory, then read via memory API
-        std::vector<uint8_t> fileData = readBinaryFile(filepath);
-        if (fileData.empty()) {
+        XBuffer<uint8_t> fileData = readBinaryFile(filepath);
+        if (fileData.IsEmpty()) {
             stats.recordFail(filename, "failed to read file data");
             continue;
         }
         
-        BmpTestResult memResult = readBmpMemory(fileData.data(), static_cast<int>(fileData.size()));
+        BmpTestResult memResult = readBmpMemory(fileData.Data(), static_cast<int>(fileData.Size()));
         
         if (memResult.errorCode != fileResult.errorCode) {
             stats.recordFail(filename, "error code mismatch between file and memory read");
@@ -1788,21 +1790,21 @@ TEST(BmpReader, AllBmpFixtures_MemoryConsistency) {
         }
         
         if (memResult.crc != fileResult.crc) {
-            std::ostringstream oss;
+            XTextStream oss;
             oss << "CRC mismatch: file=" << std::hex << fileResult.crc 
                 << " mem=" << memResult.crc;
-            stats.recordFail(filename, oss.str());
+            stats.recordFail(filename, oss.Text());
             continue;
         }
         
         stats.recordPass();
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1810,24 +1812,24 @@ TEST(BmpReader, AllBmpFixtures_MemoryConsistency) {
 
 TEST(BmpReader, BadBmpFixtures_MustNotCrash) {
     // Test all .bad_bmp files - they should fail gracefully without crashing
-    std::string bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
+    XText bmpDir = joinPath(joinPath(g_TestImagesDir, "bmp"), "images");
     if (!directoryExists(bmpDir)) FAIL_TEST("BMP images directory not found");
     
-    std::vector<std::string> entries = listDirectory(bmpDir);
-    std::vector<std::string> badFiles;
-    for (size_t i = 0; i < entries.size(); ++i) {
+    XBuffer<XText> entries = listDirectory(bmpDir);
+    XBuffer<XText> badFiles;
+    for (size_t i = 0; i < entries.Size(); ++i) {
         if (hasExtension(entries[i], ".bad_bmp")) {
-            badFiles.push_back(entries[i]);
+            badFiles.PushBack(entries[i]);
         }
     }
     
-    if (badFiles.empty()) FAIL_TEST("No .bad_bmp files found");
+    if (badFiles.IsEmpty()) FAIL_TEST("No .bad_bmp files found");
     
     CorpusTestStats stats;
     
-    for (size_t i = 0; i < badFiles.size(); ++i) {
-        const std::string& filename = badFiles[i];
-        std::string filepath = joinPath(bmpDir, filename);
+    for (size_t i = 0; i < badFiles.Size(); ++i) {
+        const XText& filename = badFiles[i];
+        XText filepath = joinPath(bmpDir, filename);
         
         // Just try to read - we don't care if it succeeds or fails,
         // only that it doesn't crash
@@ -1845,11 +1847,11 @@ TEST(BmpReader, BadBmpFixtures_MustNotCrash) {
         stats.recordPass();
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }

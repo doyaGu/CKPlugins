@@ -1,10 +1,9 @@
 #ifndef RIFFREADER_H
 #define RIFFREADER_H
 
+#include "XBuffer.h"
 #include "AviTypes.h"
-
 #include <cstdio>
-#include <vector>
 
 // ---------------------------------------------------------------------------
 // RiffReader -- low-level, portable RIFF chunk traversal over a file stream.
@@ -105,7 +104,7 @@ private:
 
     FILE              *m_File;
     int64_t            m_FileSize;
-    std::vector<Level> m_Stack;
+    XBuffer<Level> m_Stack;
 
     /// Portable 64-bit seek.
     static bool FileSeek(FILE *f, int64_t offset);

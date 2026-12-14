@@ -2,17 +2,15 @@
 // Rle4FrameDecoderTest.cpp -- unit tests for Rle4FrameDecoder (BI_RLE4).
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 
 using namespace testutil;
 
-static avi::AviStreamInfo MakeRle4Info(int w, int h, const std::vector<uint32_t> &palette = {})
+static avi::AviStreamInfo MakeRle4Info(int w, int h, const XBuffer<uint32_t> &palette = {})
 {
     avi::AviStreamInfo info;
     info.type = avi::kStreamType_vids;
@@ -27,9 +25,9 @@ static avi::AviStreamInfo MakeRle4Info(int w, int h, const std::vector<uint32_t>
     return info;
 }
 
-static std::vector<uint32_t> MakeGreyPalette()
+static XBuffer<uint32_t> MakeGreyPalette()
 {
-    std::vector<uint32_t> pal(16);
+    XBuffer<uint32_t> pal(16);
     for (int i = 0; i < 16; ++i)
         pal[i] = 0xFF000000u |
                  (static_cast<uint32_t>(i) << 16) |
@@ -45,15 +43,15 @@ TEST(Rle4FrameDecoder, RunEncodingAlternatesNibbles)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x04, 0xAB,
         0x00, 0x01
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 1, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 1, dst.Data(), stride));
 
     EXPECT_EQ(dst[0 * 4], 0x0A);
     EXPECT_EQ(dst[1 * 4], 0x0B);
@@ -68,15 +66,15 @@ TEST(Rle4FrameDecoder, AbsoluteRunUsesPackedNibblesAndWordPadding)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x05, 0x12, 0x34, 0x50, 0x00,
         0x00, 0x01
     };
 
     int stride = 5 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 5, 1, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 5, 1, dst.Data(), stride));
 
     EXPECT_EQ(dst[0 * 4], 0x01);
     EXPECT_EQ(dst[1 * 4], 0x02);
@@ -92,16 +90,16 @@ TEST(Rle4FrameDecoder, DeltaEscapeMovesWriteCursor)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x02, 0x02, 0x01,
         0x01, 0x90,
         0x00, 0x01
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride));
 
     uint8_t *pixel = &dst[1 * stride + 2 * 4];
     EXPECT_EQ(pixel[0], 0x09);
@@ -119,7 +117,7 @@ TEST(Rle4FrameDecoder, OverhangingRunsAreClipped)
 
     // Odd-width rows rounded up to whole bytes: a 6-pixel encoded run on
     // row 0 and a 6-pixel absolute run on row 1.
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x06, 0x12,
         0x00, 0x00,
         0x00, 0x06, 0x34, 0x56, 0x70, 0x00,
@@ -127,9 +125,9 @@ TEST(Rle4FrameDecoder, OverhangingRunsAreClipped)
     };
 
     int stride = 5 * 4;
-    std::vector<uint8_t> dst(stride * 2, 0);
+    XBuffer<uint8_t> dst(stride * 2, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 5, 2, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 5, 2, dst.Data(), stride));
 
     EXPECT_EQ(dst[0 * 4], 0x01);
     EXPECT_EQ(dst[4 * 4], 0x01);
@@ -144,12 +142,12 @@ TEST(Rle4FrameDecoder, TruncatedAbsoluteRunReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x05, 0x12, 0x34
     };
 
     int stride = 5 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_FALSE(dec->Decode(rle.data(), rle.size(), 5, 1, dst.data(), stride));
+    EXPECT_FALSE(dec->Decode(rle.Data(), rle.Size(), 5, 1, dst.Data(), stride));
 }

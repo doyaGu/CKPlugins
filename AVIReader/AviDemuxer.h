@@ -1,11 +1,9 @@
 #ifndef AVIDEMUXER_H
 #define AVIDEMUXER_H
 
+#include "XBuffer.h"
 #include "AviTypes.h"
 #include "RiffReader.h"
-
-#include <string>
-#include <vector>
 
 // ---------------------------------------------------------------------------
 // AviDemuxer -- parses an AVI container (classic + OpenDML) and provides
@@ -44,7 +42,7 @@ public:
     // ------------------------------------------------------------------
 
     /// Number of streams discovered in the file.
-    int GetStreamCount() const { return static_cast<int>(m_Streams.size()); }
+    int GetStreamCount() const { return static_cast<int>(m_Streams.Size()); }
 
     /// Stream info for a given stream index. Returns nullptr if out of range.
     const avi::AviStreamInfo *GetStreamInfo(int streamIndex) const;
@@ -74,7 +72,7 @@ public:
 
     /// Read the compressed payload for a specific frame into `outData`.
     /// Resizes `outData` to the frame's size. Returns true on success.
-    bool ReadFrameData(int streamIndex, int frameIndex, std::vector<uint8_t> &outData);
+    bool ReadFrameData(int streamIndex, int frameIndex, XBuffer<uint8_t> &outData);
 
     /// Reconstruct the indexed frame's color table; palette chunks consume no time.
     bool GetFramePalette(int streamIndex, int frameIndex, uint32_t *colors) const;
@@ -87,12 +85,12 @@ private:
     {
         avi::AviStreamInfo info;
         uint32_t timeScale, timeRate;
-        std::vector<avi::FrameIndexEntry> index;
-        std::vector<avi::FrameIndexEntry> headerIndex;
+        XBuffer<avi::FrameIndexEntry> index;
+        XBuffer<avi::FrameIndexEntry> headerIndex;
 
         // OpenDML: super-index data captured during header parse.
         // Empty if the file uses classic idx1 instead.
-        std::vector<avi::AviSuperIndexEntry> superIndex;
+        XBuffer<avi::AviSuperIndexEntry> superIndex;
         uint32_t superIndexChunkId; // dwChunkId from indx header
 
         StreamEntry() : timeScale(0), timeRate(0), superIndexChunkId(0) {}
@@ -146,7 +144,7 @@ private:
 
     /// Parse one standard-index (ix##) chunk and append entries to `outEntries`.
     bool ParseStandardIndex(int64_t offset, uint32_t chunkSize, uint32_t expectedChunkId,
-                            std::vector<avi::FrameIndexEntry> &outEntries);
+                            XBuffer<avi::FrameIndexEntry> &outEntries);
 
     // ------------------------------------------------------------------
     // Data members
@@ -156,7 +154,7 @@ private:
     bool                     m_Open;
     bool                     m_HasAvix;
     avi::MainAviHeader       m_MainHeader;
-    std::vector<StreamEntry> m_Streams;
+    XBuffer<StreamEntry> m_Streams;
     struct PaletteChange
     {
         PaletteChange *next;

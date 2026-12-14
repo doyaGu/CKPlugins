@@ -1,5 +1,5 @@
+#include "XBuffer.h"
 #include "AviDemuxer.h"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -38,7 +38,7 @@ struct ChunkIdMap
     int streamIdx;
 };
 
-static int FindStreamIndexByChunkId(const std::vector<ChunkIdMap> &idMap, uint32_t chunkId)
+static int FindStreamIndexByChunkId(const XBuffer<ChunkIdMap> &idMap, uint32_t chunkId)
 {
     for (const auto &m : idMap)
     {
@@ -141,7 +141,7 @@ bool AviDemuxer::Open(const char *filename)
         }
 
         bool indexedVideo = false;
-        for (size_t i = 0; i < m_Streams.size(); ++i)
+        for (size_t i = 0; i < m_Streams.Size(); ++i)
             if (m_Streams[i].info.type == avi::kStreamType_vids &&
                 m_Streams[i].info.bitsPerPixel > 0 && m_Streams[i].info.bitsPerPixel <= 8)
                 indexedVideo = true;
@@ -197,7 +197,7 @@ void AviDemuxer::Close()
     m_Reader.Close();
     m_Open = false;
     m_HasAvix = false;
-    m_Streams.clear();
+    m_Streams.Clear();
     memset(&m_MainHeader, 0, sizeof(m_MainHeader));
     m_MoviDataOffset = 0;
     m_MoviEndOffset = 0;
@@ -211,14 +211,14 @@ void AviDemuxer::Close()
 
 const avi::AviStreamInfo *AviDemuxer::GetStreamInfo(int streamIndex) const
 {
-    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.size()))
+    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.Size()))
         return nullptr;
     return &m_Streams[streamIndex].info;
 }
 
 int AviDemuxer::FindFirstVideoStream() const
 {
-    for (int i = 0; i < static_cast<int>(m_Streams.size()); ++i)
+    for (int i = 0; i < static_cast<int>(m_Streams.Size()); ++i)
     {
         if (m_Streams[i].info.type == avi::kStreamType_vids)
             return i;
@@ -228,7 +228,7 @@ int AviDemuxer::FindFirstVideoStream() const
 
 int AviDemuxer::FindFirstAudioStream() const
 {
-    for (int i = 0; i < static_cast<int>(m_Streams.size()); ++i)
+    for (int i = 0; i < static_cast<int>(m_Streams.Size()); ++i)
     {
         if (m_Streams[i].info.type == avi::kStreamType_auds)
             return i;
@@ -242,9 +242,9 @@ int AviDemuxer::FindFirstAudioStream() const
 
 int AviDemuxer::GetFrameCount(int streamIndex) const
 {
-    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.size()))
+    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.Size()))
         return 0;
-    return static_cast<int>(m_Streams[streamIndex].index.size());
+    return static_cast<int>(m_Streams[streamIndex].index.Size());
 }
 
 int AviDemuxer::GetDurationMs(int streamIndex) const
@@ -269,10 +269,10 @@ int AviDemuxer::GetDurationMs(int streamIndex) const
 
 const avi::FrameIndexEntry *AviDemuxer::GetFrameInfo(int streamIndex, int frameIndex) const
 {
-    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.size()))
+    if (streamIndex < 0 || streamIndex >= static_cast<int>(m_Streams.Size()))
         return nullptr;
     const auto &idx = m_Streams[streamIndex].index;
-    if (frameIndex < 0 || frameIndex >= static_cast<int>(idx.size()))
+    if (frameIndex < 0 || frameIndex >= static_cast<int>(idx.Size()))
         return nullptr;
     return &idx[frameIndex];
 }
@@ -281,24 +281,24 @@ const avi::FrameIndexEntry *AviDemuxer::GetFrameInfo(int streamIndex, int frameI
 // Frame data access
 // ===========================================================================
 
-bool AviDemuxer::ReadFrameData(int streamIndex, int frameIndex, std::vector<uint8_t> &outData)
+bool AviDemuxer::ReadFrameData(int streamIndex, int frameIndex, XBuffer<uint8_t> &outData)
 {
     const avi::FrameIndexEntry *entry = GetFrameInfo(streamIndex, frameIndex);
     if (!entry || entry->size > kMaxFramePayloadBytes)
     {
-        outData.clear();
+        outData.Clear();
         return false;
     }
 
     if (entry->size == 0)
     {
-        outData.clear();
+        outData.Clear();
         return true;
     }
 
     if (entry->offset < 0)
     {
-        outData.clear();
+        outData.Clear();
         return false;
     }
 
@@ -306,21 +306,21 @@ bool AviDemuxer::ReadFrameData(int streamIndex, int frameIndex, std::vector<uint
     if (AddI64Overflow(entry->offset, static_cast<int64_t>(entry->size), endOffset) ||
         endOffset > m_Reader.FileSize())
     {
-        outData.clear();
+        outData.Clear();
         return false;
     }
 
     try
     {
-        outData.resize(entry->size);
+        outData.Resize(entry->size);
     }
     catch (...)
     {
-        outData.clear();
+        outData.Clear();
         return false;
     }
 
-    return m_Reader.ReadAt(entry->offset, outData.data(), entry->size);
+    return m_Reader.ReadAt(entry->offset, outData.Data(), entry->size);
 }
 
 // ===========================================================================
@@ -446,7 +446,7 @@ bool AviDemuxer::ParseHeaderList(const RiffReader::Chunk &hdrlChunk)
 
     // Specification: number of stream lists in hdrl must match avih.dwStreams.
     if (m_MainHeader.dwStreams != 0 &&
-        static_cast<uint32_t>(m_Streams.size()) != m_MainHeader.dwStreams)
+        static_cast<uint32_t>(m_Streams.Size()) != m_MainHeader.dwStreams)
     {
         return false;
     }
@@ -525,8 +525,8 @@ bool AviDemuxer::ParseStreamList(const RiffReader::Chunk &strlChunk)
             {
                 // An optional index is not the stream format. Discard its
                 // partial state and let another index or movi recover frames.
-                stream.headerIndex.clear();
-                stream.superIndex.clear();
+                stream.headerIndex.Clear();
+                stream.superIndex.Clear();
                 stream.superIndexChunkId = 0;
             }
         }
@@ -540,9 +540,9 @@ bool AviDemuxer::ParseStreamList(const RiffReader::Chunk &strlChunk)
 
     if (foundStrh && foundStrf)
     {
-        if (m_Streams.size() >= kMaxStreams)
+        if (m_Streams.Size() >= kMaxStreams)
             return false;
-        m_Streams.push_back(std::move(stream));
+        m_Streams.PushBack(std::move(stream));
         return true;
     }
     return false;
@@ -572,28 +572,28 @@ bool AviDemuxer::ParseVideoFormat(const RiffReader::Chunk &chunk, avi::BitmapInf
     stream.info.greenMask = 0;
     stream.info.blueMask = 0;
     stream.info.alphaMask = 0;
-    stream.info.palette.clear();
+    stream.info.palette.Clear();
 
     if (chunk.size < sizeof(avi::BitmapInfoHeader) || chunk.size > kMaxFormatChunkBytes)
         return false;
 
-    std::vector<uint8_t> fmt;
+    XBuffer<uint8_t> fmt;
     try
     {
-        fmt.assign(chunk.size, 0);
+        fmt.Assign(chunk.size, 0);
     }
     catch (...)
     {
         return false;
     }
 
-    if (!m_Reader.Read(fmt.data(), fmt.size()))
+    if (!m_Reader.Read(fmt.Data(), fmt.Size()))
         return false;
 
-    memcpy(&bih, fmt.data(), sizeof(avi::BitmapInfoHeader));
+    memcpy(&bih, fmt.Data(), sizeof(avi::BitmapInfoHeader));
 
     // Parse optional color masks.
-    if (bih.biCompression == avi::kCodec_BITFIELDS && fmt.size() >= sizeof(avi::BitmapInfoHeader) + 12)
+    if (bih.biCompression == avi::kCodec_BITFIELDS && fmt.Size() >= sizeof(avi::BitmapInfoHeader) + 12)
     {
         const size_t m = sizeof(avi::BitmapInfoHeader);
         stream.info.redMask   = avi::ReadLe32(&fmt[m + 0]);
@@ -629,12 +629,12 @@ bool AviDemuxer::ParseVideoFormat(const RiffReader::Chunk &chunk, avi::BitmapInf
             paletteOffset = sizeof(avi::BitmapInfoHeader);
         size_t paletteBytes = 0;
         if (!MulSizeOverflow(static_cast<size_t>(colorCount), 4u, paletteBytes) &&
-            paletteOffset <= fmt.size() &&
-            paletteBytes <= (fmt.size() - paletteOffset))
+            paletteOffset <= fmt.Size() &&
+            paletteBytes <= (fmt.Size() - paletteOffset))
         {
             try
             {
-                stream.info.palette.resize(colorCount);
+                stream.info.palette.Resize(colorCount);
             }
             catch (...)
             {
@@ -781,7 +781,7 @@ bool AviDemuxer::ParseStreamIndex(const RiffReader::Chunk &chunk, StreamEntry &s
         // append to, replace, or invalidate the image index of this stream.
         PaletteIndex *index = new PaletteIndex;
         index->next = m_PaletteIndexes;
-        index->stream = static_cast<int>(m_Streams.size());
+        index->stream = static_cast<int>(m_Streams.Size());
         index->offset = chunk.dataOffset - 8;
         index->changes = nullptr;
         index->count = 0;
@@ -849,13 +849,13 @@ bool AviDemuxer::ParseSuperIndex(const RiffReader::Chunk &chunk, StreamEntry &st
 
     try
     {
-        stream.superIndex.resize(count);
+        stream.superIndex.Resize(count);
     }
     catch (...)
     {
         return false;
     }
-    return m_Reader.Read(stream.superIndex.data(), entryBytes);
+    return m_Reader.Read(stream.superIndex.Data(), entryBytes);
 }
 
 // ===========================================================================
@@ -927,71 +927,71 @@ bool AviDemuxer::BuildIndex()
     AviPhysicalIndex physical[kMaxStreams];
     bool selected[kMaxStreams] = {};
     const bool mustUse = (m_MainHeader.dwFlags & 0x20u) != 0; // AVIF_MUSTUSEINDEX
-    for (size_t i = 0; i < m_Streams.size(); ++i)
+    for (size_t i = 0; i < m_Streams.Size(); ++i)
     {
         AviPhysicalIndex &p = physical[i];
-        p.count = m_Streams[i].index.size();
+        p.count = m_Streams[i].index.Size();
         if (p.count)
         {
             p.frames = new (std::nothrow) avi::FrameIndexEntry[p.count];
             p.seen = new (std::nothrow) unsigned char[p.count];
             if (!p.frames || !p.seen)
                 return false;
-            memcpy(p.frames, m_Streams[i].index.data(), p.count * sizeof(*p.frames));
+            memcpy(p.frames, m_Streams[i].index.Data(), p.count * sizeof(*p.frames));
         }
     }
     BuildOpenDmlIndex();
-    for (size_t i = 0; i < m_Streams.size(); ++i)
+    for (size_t i = 0; i < m_Streams.Size(); ++i)
     {
         StreamEntry &stream = m_Streams[i];
-        selected[i] = MatchesPhysicalIndex(stream.index.data(), stream.index.size(), physical[i],
+        selected[i] = MatchesPhysicalIndex(stream.index.Data(), stream.index.Size(), physical[i],
                                            mustUse, stream.info.type == avi::kStreamType_vids ? stream.info.totalFrames : 0);
         if (selected[i])
-            stream.headerIndex.swap(stream.index);
+            stream.headerIndex.Swap(stream.index);
         else
-            stream.headerIndex.clear();
-        stream.index.clear();
+            stream.headerIndex.Clear();
+        stream.index.Clear();
     }
     BuildIdx1Index();
-    for (size_t i = 0; i < m_Streams.size(); ++i)
+    for (size_t i = 0; i < m_Streams.Size(); ++i)
     {
         StreamEntry &stream = m_Streams[i];
         if (selected[i])
         {
             // A second index of the same pictures must not discard palette
             // events belonging to the required classic presentation order.
-            if (mustUse && !stream.index.empty() && stream.index[0].paletteStep >= 0 &&
-                stream.index.size() == stream.headerIndex.size() &&
-                MatchesPhysicalIndex(stream.index.data(), stream.index.size(), physical[i],
+            if (mustUse && !stream.index.IsEmpty() && stream.index[0].paletteStep >= 0 &&
+                stream.index.Size() == stream.headerIndex.Size() &&
+                MatchesPhysicalIndex(stream.index.Data(), stream.index.Size(), physical[i],
                                      true, stream.info.totalFrames))
             {
                 size_t f = 0;
-                for (; f < stream.index.size(); ++f)
+                for (; f < stream.index.Size(); ++f)
                     if (stream.index[f].offset != stream.headerIndex[f].offset ||
                         stream.index[f].size != stream.headerIndex[f].size)
                         break;
-                if (f == stream.index.size())
-                    for (f = 0; f < stream.index.size(); ++f)
+                if (f == stream.index.Size())
+                    for (f = 0; f < stream.index.Size(); ++f)
                         stream.headerIndex[f].paletteStep = stream.index[f].paletteStep;
             }
-            stream.headerIndex.swap(stream.index);
+            stream.headerIndex.Swap(stream.index);
         }
-        else if (!MatchesPhysicalIndex(stream.index.data(), stream.index.size(), physical[i],
+        else if (!MatchesPhysicalIndex(stream.index.Data(), stream.index.Size(), physical[i],
                                         mustUse, stream.info.type == avi::kStreamType_vids ? stream.info.totalFrames : 0))
         {
             if (mustUse && physical[i].count)
                 return false; // The required presentation order cannot be inferred.
-            stream.index.resize(physical[i].count);
+            stream.index.Resize(physical[i].count);
             if (physical[i].count)
-                memcpy(stream.index.data(), physical[i].frames, physical[i].count * sizeof(*physical[i].frames));
+                memcpy(stream.index.Data(), physical[i].frames, physical[i].count * sizeof(*physical[i].frames));
         }
     }
     bool anyFrames = false;
-    for (size_t i = 0; i < m_Streams.size(); ++i)
+    for (size_t i = 0; i < m_Streams.Size(); ++i)
     {
         StreamEntry &stream = m_Streams[i];
         int64_t anchor = m_MoviDataOffset;
-        for (size_t f = 0; f < stream.index.size(); ++f)
+        for (size_t f = 0; f < stream.index.Size(); ++f)
             if (stream.index[f].offset)
             {
                 anchor = stream.index[f].offset;
@@ -999,7 +999,7 @@ bool AviDemuxer::BuildIndex()
             }
         // Without explicit palette events, a virtual slot holds the preceding
         // logical sample's state. Leading slots use the first physical sample.
-        for (size_t f = 0; f < stream.index.size(); ++f)
+        for (size_t f = 0; f < stream.index.Size(); ++f)
         {
             avi::FrameIndexEntry &frame = stream.index[f];
             if (frame.offset)
@@ -1007,7 +1007,7 @@ bool AviDemuxer::BuildIndex()
             else
                 frame.paletteOffset = anchor;
         }
-        anyFrames = anyFrames || !stream.index.empty();
+        anyFrames = anyFrames || !stream.index.IsEmpty();
     }
     return anyFrames;
 }
@@ -1019,7 +1019,7 @@ bool AviDemuxer::GetFramePalette(int streamIndex, int frameIndex, uint32_t *colo
     if (!info || !frame)
         return false;
     for (unsigned i = 0; i < 256; ++i)
-        colors[i] = i < info->palette.size() ? info->palette[i] : (0xff000000u | i * 0x010101u);
+        colors[i] = i < info->palette.Size() ? info->palette[i] : (0xff000000u | i * 0x010101u);
     const unsigned visibleColors = info->bitsPerPixel > 0 && info->bitsPerPixel <= 8 ?
         1u << info->bitsPerPixel : 256;
     if (frame->paletteStep >= 0)
@@ -1102,7 +1102,7 @@ bool AviDemuxer::ScanPaletteList(const RiffReader::Chunk &list)
         else if ((child.id >> 16) == ('p' | ('c' << 8)))
         {
             const int stream = avi::StreamIndexFromChunkId(child.id);
-            if (stream >= 0 && stream < static_cast<int>(m_Streams.size()) &&
+            if (stream >= 0 && stream < static_cast<int>(m_Streams.Size()) &&
                 m_Streams[stream].info.type == avi::kStreamType_vids &&
                 m_Streams[stream].info.bitsPerPixel > 0 && m_Streams[stream].info.bitsPerPixel <= 8)
             {
@@ -1144,7 +1144,7 @@ bool AviDemuxer::BuildPaletteIndexes()
 {
     for (PaletteIndex *index = m_PaletteIndexes; index; index = index->next)
     {
-        if (index->stream >= static_cast<int>(m_Streams.size()))
+        if (index->stream >= static_cast<int>(m_Streams.Size()))
             continue;
         const avi::AviStreamInfo &info = m_Streams[index->stream].info;
         if (info.type != avi::kStreamType_vids || info.bitsPerPixel <= 0 || info.bitsPerPixel > 8)
@@ -1330,8 +1330,8 @@ bool AviDemuxer::ScanMovieLists(bool palettes)
 
 bool AviDemuxer::BuildMoviIndex()
 {
-    for (size_t i = 0; i < m_Streams.size(); ++i)
-        m_Streams[i].index.clear();
+    for (size_t i = 0; i < m_Streams.Size(); ++i)
+        m_Streams[i].index.Clear();
 
     if (!ScanMovieLists(false))
         return false;
@@ -1361,7 +1361,7 @@ bool AviDemuxer::ScanMoviList(const RiffReader::Chunk &list)
             const int ones = ((child.id >> 8) & 255) - '0';
             const int streamIndex = tens * 10 + ones;
             if (tens >= 0 && tens <= 9 && ones >= 0 && ones <= 9 &&
-                streamIndex < static_cast<int>(m_Streams.size()))
+                streamIndex < static_cast<int>(m_Streams.Size()))
             {
                 StreamEntry &stream = m_Streams[streamIndex];
                 const uint32_t kind = child.id >> 16;
@@ -1370,13 +1370,13 @@ bool AviDemuxer::ScanMoviList(const RiffReader::Chunk &list)
                 const bool audio = stream.info.type == avi::kStreamType_auds && kind == ('w' | ('b' << 8));
                 if (video || audio)
                 {
-                    if (child.size > kMaxFramePayloadBytes || stream.index.size() >= kMaxFramesPerStream)
+                    if (child.size > kMaxFramePayloadBytes || stream.index.Size() >= kMaxFramesPerStream)
                         return false;
                     avi::FrameIndexEntry frame;
                     frame.offset = child.dataOffset;
                     frame.size = child.size;
                     frame.isKeyframe = kind == ('d' | ('b' << 8));
-                    stream.index.push_back(frame);
+                    stream.index.PushBack(frame);
                 }
             }
         }
@@ -1411,10 +1411,10 @@ bool AviDemuxer::BuildIdx1Index()
     if (MulSizeOverflow(static_cast<size_t>(entryCount), sizeof(avi::AviOldIndexEntry), idx1Bytes))
         return false;
 
-    std::vector<avi::AviOldIndexEntry> idx1Entries;
+    XBuffer<avi::AviOldIndexEntry> idx1Entries;
     try
     {
-        idx1Entries.resize(entryCount);
+        idx1Entries.Resize(entryCount);
     }
     catch (...)
     {
@@ -1423,20 +1423,20 @@ bool AviDemuxer::BuildIdx1Index()
 
     if (!m_Reader.SeekTo(m_Idx1Offset))
         return false;
-    if (!m_Reader.Read(idx1Entries.data(), idx1Bytes))
+    if (!m_Reader.Read(idx1Entries.Data(), idx1Bytes))
         return false;
 
     for (auto &stream : m_Streams)
-        stream.index.clear();
+        stream.index.Clear();
 
     // Build per-stream chunk id -> stream index lookup.
     // Pre-compute expected chunk ids for each stream.
-    std::vector<ChunkIdMap> idMap;
-    for (int i = 0; i < static_cast<int>(m_Streams.size()); ++i)
+    XBuffer<ChunkIdMap> idMap;
+    for (int i = 0; i < static_cast<int>(m_Streams.Size()); ++i)
     {
         // Both compressed ('dc'/'wb') and uncompressed ('db') variants.
         const uint32_t compId = avi::StreamChunkId(i, m_Streams[i].info.type);
-        idMap.push_back({compId, i});
+        idMap.PushBack({compId, i});
 
         // 'db' (uncompressed video) variant
         if (m_Streams[i].info.type == avi::kStreamType_vids)
@@ -1445,7 +1445,7 @@ bool AviDemuxer::BuildIdx1Index()
                 static_cast<char>('0' + (i / 10) % 10),
                 static_cast<char>('0' + i % 10),
                 'd', 'b');
-            idMap.push_back({rawId, i});
+            idMap.PushBack({rawId, i});
         }
     }
 
@@ -1489,7 +1489,7 @@ bool AviDemuxer::BuildIdx1Index()
         const uint32_t id = idx1Entries[n].dwChunkId;
         const int stream = avi::StreamIndexFromChunkId(id);
         if ((id >> 16) == ('p' | ('c' << 8)) && stream >= 0 &&
-            stream < int(m_Streams.size()) && m_Streams[stream].info.type == avi::kStreamType_vids &&
+            stream < int(m_Streams.Size()) && m_Streams[stream].info.type == avi::kStreamType_vids &&
             m_Streams[stream].info.bitsPerPixel > 0 && m_Streams[stream].info.bitsPerPixel <= 8)
             explicitPalette[stream] = true;
     }
@@ -1499,7 +1499,7 @@ bool AviDemuxer::BuildIdx1Index()
 
         const int paletteStream = avi::StreamIndexFromChunkId(e.dwChunkId);
         if ((e.dwChunkId >> 16) == ('p' | ('c' << 8)) && paletteStream >= 0 &&
-            paletteStream < int(m_Streams.size()) && explicitPalette[paletteStream])
+            paletteStream < int(m_Streams.Size()) && explicitPalette[paletteStream])
         {
             int64_t base = 0, dataOffset = 0, headerOffset = 0;
             const PaletteChange *change = nullptr;
@@ -1535,7 +1535,7 @@ bool AviDemuxer::BuildIdx1Index()
                                                          fileSize, resolvedBase))
             continue;
 
-        if (m_Streams[streamIdx].index.size() >= kMaxFramesPerStream)
+        if (m_Streams[streamIdx].index.Size() >= kMaxFramesPerStream)
             return false;
 
         avi::FrameIndexEntry fe;
@@ -1549,7 +1549,7 @@ bool AviDemuxer::BuildIdx1Index()
         fe.isKeyframe = (e.dwFlags & avi::kAVIIF_KEYFRAME) != 0;
         try
         {
-            m_Streams[streamIdx].index.push_back(fe);
+            m_Streams[streamIdx].index.PushBack(fe);
         }
         catch (...)
         {
@@ -1560,7 +1560,7 @@ bool AviDemuxer::BuildIdx1Index()
     // Verify at least one stream got some frames.
     for (const auto &s : m_Streams)
     {
-        if (!s.index.empty())
+        if (!s.index.IsEmpty())
             return true;
     }
     return false;
@@ -1576,9 +1576,9 @@ bool AviDemuxer::BuildOpenDmlIndex()
 
     for (auto &stream : m_Streams)
     {
-        stream.index.clear();
+        stream.index.Clear();
 
-        if (!stream.headerIndex.empty())
+        if (!stream.headerIndex.IsEmpty())
             stream.index = stream.headerIndex;
 
         for (const auto &superEntry : stream.superIndex)
@@ -1590,14 +1590,14 @@ bool AviDemuxer::BuildOpenDmlIndex()
                                     superEntry.dwSize, stream.superIndexChunkId, stream.index))
             {
                 // A successful prefix is not a complete stream timeline.
-                stream.index.clear();
+                stream.index.Clear();
                 break;
             }
         }
 
-        if (!stream.index.empty())
+        if (!stream.index.IsEmpty())
             anySuccess = true;
-        if (stream.index.size() > kMaxFramesPerStream)
+        if (stream.index.Size() > kMaxFramesPerStream)
             return false;
     }
 
@@ -1605,7 +1605,7 @@ bool AviDemuxer::BuildOpenDmlIndex()
 }
 
 bool AviDemuxer::ParseStandardIndex(int64_t offset, uint32_t chunkSize, uint32_t expectedChunkId,
-                                     std::vector<avi::FrameIndexEntry> &outEntries)
+                                     XBuffer<avi::FrameIndexEntry> &outEntries)
 {
     if (offset < 0 || offset > m_Reader.FileSize())
         return false;
@@ -1671,9 +1671,9 @@ bool AviDemuxer::ParseStandardIndex(int64_t offset, uint32_t chunkSize, uint32_t
         return false;
     if (entryBytes > (boundedChunkSize - 8u - sizeof(avi::AviStdIndexHeader)))
         return false;
-    if (outEntries.size() >= kMaxFramesPerStream)
+    if (outEntries.Size() >= kMaxFramesPerStream)
         return false;
-    if (count > (kMaxFramesPerStream - outEntries.size()))
+    if (count > (kMaxFramesPerStream - outEntries.Size()))
         return false;
 
     const int64_t entriesOffset = headerStart + sizeof(avi::AviStdIndexHeader);
@@ -1721,7 +1721,7 @@ bool AviDemuxer::ParseStandardIndex(int64_t offset, uint32_t chunkSize, uint32_t
 
         try
         {
-            outEntries.push_back(fe);
+            outEntries.PushBack(fe);
         }
         catch (...)
         {

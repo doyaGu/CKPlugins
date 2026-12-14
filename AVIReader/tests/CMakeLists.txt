@@ -7,8 +7,7 @@
 #   - AviDemuxer     (AVI container parsing + frame index)
 #   - FrameDecoder   (codec decode: Raw, RLE8, MJPEG, YUV422, CRAM)
 #
-# No CK2/VxMath dependency -- source files are compiled directly into each
-# test executable.
+# The decoder only needs the VxMath container headers.
 # =============================================================================
 
 include(CTest)
@@ -50,6 +49,7 @@ function(avireader_add_test TEST_NAME)
     add_executable(${TEST_NAME} ${TEST_SOURCES} ${TEST_EXTRA_SOURCES})
     target_include_directories(${TEST_NAME} PRIVATE
         "${AVIREADER_SRC_DIR}"
+        "$<TARGET_PROPERTY:VxMath,INTERFACE_INCLUDE_DIRECTORIES>"
         "${CMAKE_CURRENT_SOURCE_DIR}"
     )
     target_link_libraries(${TEST_NAME} PRIVATE gtest_main gmock stb)

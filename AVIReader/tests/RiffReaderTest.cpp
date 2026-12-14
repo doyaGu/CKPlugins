@@ -3,12 +3,10 @@
 // Uses synthetic temp files (no committed binary fixtures needed).
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "RiffReader.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 
 using namespace testutil;
@@ -41,7 +39,7 @@ TEST(RiffReaderOpen, NonexistentPathReturnsFalse)
 TEST(RiffReaderOpen, FileSmallerThan12BytesReturnsFalse)
 {
     // 8 bytes: RIFF + size but no form type
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
     AppendU32LE(data, avi::kFourCC_RIFF);
     AppendU32LE(data, 0);
     TempFile file(data);
@@ -59,13 +57,13 @@ TEST(RiffReaderOpen, ValidMinimalRiffSucceeds)
     RiffReader reader;
     EXPECT_TRUE(reader.Open(file.CPath()));
     EXPECT_TRUE(reader.IsOpen());
-    EXPECT_EQ(reader.FileSize(), static_cast<int64_t>(fileData.size()));
+    EXPECT_EQ(reader.FileSize(), static_cast<int64_t>(fileData.Size()));
 }
 
 TEST(RiffReaderOpen, NonRiffMagicFailsOnChunkRead)
 {
     // Valid size but first 4 bytes are not RIFF/LIST.
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
     AppendU32LE(data, avi::MakeFourCC('F', 'A', 'K', 'E'));
     AppendU32LE(data, 4);
     AppendU32LE(data, avi::kFourCC_JUNK);
@@ -114,7 +112,7 @@ protected:
     void SetUp() override
     {
         // Build a RIFF file with: LIST hdrl { 'avih'(8 bytes zero) }
-        std::vector<uint8_t> avihData(56, 0); // MainAviHeader size
+        XBuffer<uint8_t> avihData(56, 0); // MainAviHeader size
         auto avihChunk = MakeChunk(avi::kFourCC_avih, avihData);
 
         auto hdrlList = MakeListChunk(avi::kFourCC_hdrl, avihChunk);
@@ -128,7 +126,7 @@ protected:
         m_Reader.Close(); // Close file handle before TempFile deletes the file
     }
 
-    std::vector<uint8_t> m_FileData;
+    XBuffer<uint8_t> m_FileData;
     std::unique_ptr<TempFile> m_TempFile; // must outlive m_Reader
     RiffReader m_Reader;
 };
@@ -215,13 +213,13 @@ TEST_F(RiffReaderChunkTest, DescendIntoNonListReturnsFalse)
 TEST(RiffReaderSkip, OddSizeChunkPadded)
 {
     // Build RIFF with a 3-byte chunk (odd size -> 1 pad byte) + a 4-byte chunk
-    std::vector<uint8_t> inner;
+    XBuffer<uint8_t> inner;
     // First chunk: 3 bytes data
     auto chunk1 = MakeChunk(avi::MakeFourCC('T', 'S', 'T', '1'), {0xAA, 0xBB, 0xCC});
     // Second chunk: 4 bytes data
     auto chunk2 = MakeChunk(avi::MakeFourCC('T', 'S', 'T', '2'), {0x01, 0x02, 0x03, 0x04});
-    AppendBytes(inner, chunk1.data(), chunk1.size());
-    AppendBytes(inner, chunk2.data(), chunk2.size());
+    AppendBytes(inner, chunk1.Data(), chunk1.Size());
+    AppendBytes(inner, chunk2.Data(), chunk2.Size());
 
     auto fileData = MakeRiffFile(avi::kFourCC_AVI, inner);
     TempFile file(fileData);
@@ -253,7 +251,7 @@ TEST(RiffReaderSkip, OddSizeChunkPadded)
 
 TEST(RiffReaderRead, ReadBytesCorrectly)
 {
-    std::vector<uint8_t> payload = {0xDE, 0xAD, 0xBE, 0xEF};
+    XBuffer<uint8_t> payload = {0xDE, 0xAD, 0xBE, 0xEF};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);
@@ -278,7 +276,7 @@ TEST(RiffReaderRead, ReadBytesCorrectly)
 
 TEST(RiffReaderRead, ReadAtAbsoluteOffset)
 {
-    std::vector<uint8_t> payload = {0x11, 0x22, 0x33, 0x44};
+    XBuffer<uint8_t> payload = {0x11, 0x22, 0x33, 0x44};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);
@@ -343,7 +341,7 @@ TEST(RiffReaderSeek, SeekToZeroSucceeds)
 
 TEST(RiffReaderTyped, ReadU16LE)
 {
-    std::vector<uint8_t> payload = {0xCD, 0xAB};
+    XBuffer<uint8_t> payload = {0xCD, 0xAB};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);
@@ -359,7 +357,7 @@ TEST(RiffReaderTyped, ReadU16LE)
 
 TEST(RiffReaderTyped, ReadU32LE)
 {
-    std::vector<uint8_t> payload = {0x78, 0x56, 0x34, 0x12};
+    XBuffer<uint8_t> payload = {0x78, 0x56, 0x34, 0x12};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);
@@ -375,7 +373,7 @@ TEST(RiffReaderTyped, ReadU32LE)
 
 TEST(RiffReaderTyped, ReadU64LE)
 {
-    std::vector<uint8_t> payload = {0xEF, 0xCD, 0xAB, 0x90, 0x78, 0x56, 0x34, 0x12};
+    XBuffer<uint8_t> payload = {0xEF, 0xCD, 0xAB, 0x90, 0x78, 0x56, 0x34, 0x12};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);
@@ -392,7 +390,7 @@ TEST(RiffReaderTyped, ReadU64LE)
 TEST(RiffReaderTyped, ReadI32LE)
 {
     // Encode -1 (0xFFFFFFFF) in LE.
-    std::vector<uint8_t> payload = {0xFF, 0xFF, 0xFF, 0xFF};
+    XBuffer<uint8_t> payload = {0xFF, 0xFF, 0xFF, 0xFF};
     auto chunk = MakeChunk(avi::MakeFourCC('D', 'A', 'T', 'A'), payload);
     auto fileData = MakeRiffFile(avi::kFourCC_JUNK, chunk);
     TempFile file(fileData);

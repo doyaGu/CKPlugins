@@ -3,12 +3,10 @@
 // Tests 8/16/24/32 bpp decode, top-down/bottom-up, error cases.
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 #include <cstring>
 
@@ -32,15 +30,15 @@ TEST(RawFrameDecoder, Decode24bpp_1x1_Pixel)
 
     // Source: BGR layout. B=0xFF, G=0x00, R=0x80
     int srcStride = AlignedStride(1, 24);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0xFF; // B
     src[1] = 0x00; // G
     src[2] = 0x80; // R
 
     int dstStride = 4; // 1 pixel * 4 bytes
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 1, dst.Data(), dstStride));
 
     // Output is BGRA
     EXPECT_EQ(dst[0], 0xFF); // B
@@ -57,7 +55,7 @@ TEST(RawFrameDecoder, Decode24bpp_BottomUpLayout)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(2, 24);
-    std::vector<uint8_t> src(srcStride * 2, 0);
+    XBuffer<uint8_t> src(srcStride * 2, 0);
 
     // Row 0 (bottom row in image): pixel(0,0)=red, pixel(1,0)=green
     src[0] = 0x00; src[1] = 0x00; src[2] = 0xFF; // red BGR
@@ -67,9 +65,9 @@ TEST(RawFrameDecoder, Decode24bpp_BottomUpLayout)
     src[srcStride + 3] = 0xFF; src[srcStride + 4] = 0xFF; src[srcStride + 5] = 0xFF; // white
 
     int dstStride = 8; // 2 pixels * 4 bytes
-    std::vector<uint8_t> dst(dstStride * 2, 0);
+    XBuffer<uint8_t> dst(dstStride * 2, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 2, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 2, dst.Data(), dstStride));
 
     // Output row 0 should be the bottom source row (red, green)
     EXPECT_EQ(dst[0], 0x00); // B of pixel (0,0)
@@ -88,11 +86,11 @@ TEST(RawFrameDecoder, Decode32bpp_1x1_Pixel)
     ASSERT_NE(dec, nullptr);
 
     // Source pixel: BGRA = (0x11, 0x22, 0x33, 0x44)
-    std::vector<uint8_t> src = {0x11, 0x22, 0x33, 0x44};
+    XBuffer<uint8_t> src = {0x11, 0x22, 0x33, 0x44};
     int dstStride = 4;
-    std::vector<uint8_t> dst(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 1, dst.Data(), dstStride));
 
     // The decoder extracts channels via masks:
     // Pixel word = 0x44332211
@@ -114,9 +112,9 @@ TEST(RawFrameDecoder, Decode32bpp_ZeroAlphaMaskForcesOpaque)
     ASSERT_NE(dec, nullptr);
 
     // Source alpha byte is zero, but BI_RGB 32bpp should decode as opaque unless an alpha mask is present.
-    std::vector<uint8_t> src = {0x11, 0x22, 0x33, 0x00};
-    std::vector<uint8_t> dst(4, 0);
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 1, dst.data(), 4));
+    XBuffer<uint8_t> src = {0x11, 0x22, 0x33, 0x00};
+    XBuffer<uint8_t> dst(4, 0);
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 1, dst.Data(), 4));
     EXPECT_EQ(dst[3], 0xFF);
 }
 
@@ -133,14 +131,14 @@ TEST(RawFrameDecoder, Decode16bpp_Default555)
 
     // Encode max red (bits 10-14 all set): 0x7C00
     int srcStride = AlignedStride(1, 16);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0x00;
     src[1] = 0x7C; // 0x7C00 LE
 
     int dstStride = 4;
-    std::vector<uint8_t> dst(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 1, dst.Data(), dstStride));
 
     // Red channel should be fully expanded to 0xFF (5-bit max -> 8-bit max)
     EXPECT_EQ(dst[2], 0xFF); // R
@@ -162,14 +160,14 @@ TEST(RawFrameDecoder, Decode16bpp_Bitfields565)
 
     // Encode max green (bits 5-10): 0x07E0
     int srcStride = AlignedStride(1, 16);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0xE0;
     src[1] = 0x07; // 0x07E0 LE
 
     int dstStride = 4;
-    std::vector<uint8_t> dst(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 1, dst.Data(), dstStride));
 
     // Green should be ~0xFF (6-bit max -> 8-bit)
     EXPECT_GE(dst[1], 0xFCu); // G (252-255 due to bit expansion)
@@ -184,7 +182,7 @@ TEST(RawFrameDecoder, Decode16bpp_Bitfields565)
 TEST(RawFrameDecoder, Decode8bpp_PaletteIndex)
 {
     // Palette: index 0 = 0xFF0000FF (ARGB for blue), index 1 = 0xFF00FF00 (green)
-    std::vector<uint32_t> palette(256, 0xFF000000u);
+    XBuffer<uint32_t> palette(256, 0xFF000000u);
     palette[0] = 0xFF0000FFu; // ARGB blue
     palette[1] = 0xFF00FF00u; // ARGB green
 
@@ -194,14 +192,14 @@ TEST(RawFrameDecoder, Decode8bpp_PaletteIndex)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(2, 8);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0; // palette index 0
     src[1] = 1; // palette index 1
 
     int dstStride = 8;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), dstStride));
 
     // Pixel 0: palette[0] = 0xFF0000FF -> BGRA bytes: B=0xFF, G=0x00, R=0x00, A=0xFF
     EXPECT_EQ(dst[0], 0xFF); // B
@@ -218,7 +216,7 @@ TEST(RawFrameDecoder, Decode8bpp_PaletteIndex)
 
 TEST(RawFrameDecoder, Decode4bpp_PaletteNibbles)
 {
-    std::vector<uint32_t> palette(16, 0xFF000000u);
+    XBuffer<uint32_t> palette(16, 0xFF000000u);
     palette[1] = 0xFF0000FFu; // blue
     palette[2] = 0xFF00FF00u; // green
     palette[3] = 0xFFFF0000u; // red
@@ -230,14 +228,14 @@ TEST(RawFrameDecoder, Decode4bpp_PaletteNibbles)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(4, 4);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0x12;
     src[1] = 0x34;
 
     int dstStride = 16;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 4, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 4, 1, dst.Data(), dstStride));
 
     EXPECT_EQ(dst[0], 0xFF);  // index 1 blue
     EXPECT_EQ(dst[5], 0xFF);  // index 2 green
@@ -249,7 +247,7 @@ TEST(RawFrameDecoder, Decode4bpp_PaletteNibbles)
 
 TEST(RawFrameDecoder, Decode1bpp_PaletteBits)
 {
-    std::vector<uint32_t> palette(2, 0xFF000000u);
+    XBuffer<uint32_t> palette(2, 0xFF000000u);
     palette[0] = 0xFF000000u; // black
     palette[1] = 0xFFFFFFFFu; // white
 
@@ -259,13 +257,13 @@ TEST(RawFrameDecoder, Decode1bpp_PaletteBits)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(8, 1);
-    std::vector<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> src(srcStride, 0);
     src[0] = 0xA5; // 10100101, high bit first
 
     int dstStride = 32;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 8, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 8, 1, dst.Data(), dstStride));
 
     const uint8_t expected[] = {0xFF, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0xFF};
     for (int x = 0; x < 8; ++x)
@@ -288,7 +286,7 @@ TEST(RawFrameDecoder, Decode24bpp_TopDown)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(1, 24);
-    std::vector<uint8_t> src(srcStride * 2, 0);
+    XBuffer<uint8_t> src(srcStride * 2, 0);
 
     // Row 0 in source (top of image): red pixel
     src[0] = 0x00; src[1] = 0x00; src[2] = 0xFF;
@@ -296,9 +294,9 @@ TEST(RawFrameDecoder, Decode24bpp_TopDown)
     src[srcStride + 0] = 0xFF; src[srcStride + 1] = 0x00; src[srcStride + 2] = 0x00;
 
     int dstStride = 4;
-    std::vector<uint8_t> dst(dstStride * 2, 0);
+    XBuffer<uint8_t> dst(dstStride * 2, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 1, 2, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 1, 2, dst.Data(), dstStride));
 
     // Output is bottom-up. Row 0 = bottom = blue pixel from source row 1.
     EXPECT_EQ(dst[0], 0xFF); // B (was source row 1)
@@ -319,8 +317,8 @@ TEST(RawFrameDecoder, NullDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(4, 0);
-    EXPECT_FALSE(dec->Decode(nullptr, 100, 1, 1, dst.data(), 4));
+    XBuffer<uint8_t> dst(4, 0);
+    EXPECT_FALSE(dec->Decode(nullptr, 100, 1, 1, dst.Data(), 4));
 }
 
 TEST(RawFrameDecoder, NullOutputReturnsFalse)
@@ -329,8 +327,8 @@ TEST(RawFrameDecoder, NullOutputReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(4, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 1, 1, nullptr, 4));
+    XBuffer<uint8_t> src(4, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 1, 1, nullptr, 4));
 }
 
 TEST(RawFrameDecoder, ZeroWidthReturnsFalse)
@@ -339,9 +337,9 @@ TEST(RawFrameDecoder, ZeroWidthReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(4, 0);
-    std::vector<uint8_t> dst(4, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 0, 1, dst.data(), 4));
+    XBuffer<uint8_t> src(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 0, 1, dst.Data(), 4));
 }
 
 TEST(RawFrameDecoder, ZeroHeightReturnsFalse)
@@ -350,9 +348,9 @@ TEST(RawFrameDecoder, ZeroHeightReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(4, 0);
-    std::vector<uint8_t> dst(4, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 1, 0, dst.data(), 4));
+    XBuffer<uint8_t> src(4, 0);
+    XBuffer<uint8_t> dst(4, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 1, 0, dst.Data(), 4));
 }
 
 TEST(RawFrameDecoder, InsufficientDataReturnsFalse)
@@ -362,9 +360,9 @@ TEST(RawFrameDecoder, InsufficientDataReturnsFalse)
     ASSERT_NE(dec, nullptr);
 
     // Need 48 bytes but only provide 10
-    std::vector<uint8_t> src(10, 0);
-    std::vector<uint8_t> dst(4 * 4 * 4, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), 16));
+    XBuffer<uint8_t> src(10, 0);
+    XBuffer<uint8_t> dst(4 * 4 * 4, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), 16));
 }
 
 TEST(RawFrameDecoder, InsufficientOutputStrideReturnsFalse)
@@ -374,7 +372,7 @@ TEST(RawFrameDecoder, InsufficientOutputStrideReturnsFalse)
     ASSERT_NE(dec, nullptr);
 
     int srcStride = AlignedStride(2, 24);
-    std::vector<uint8_t> src(srcStride, 0);
-    std::vector<uint8_t> dst(7, 0); // width * 4 would be 8
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), 7));
+    XBuffer<uint8_t> src(srcStride, 0);
+    XBuffer<uint8_t> dst(7, 0); // width * 4 would be 8
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), 7));
 }

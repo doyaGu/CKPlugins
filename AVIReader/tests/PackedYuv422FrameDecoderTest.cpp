@@ -3,12 +3,10 @@
 // Tests YUY2 and UYVY macropixel decoding.
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 #include <cmath>
 
@@ -47,12 +45,12 @@ TEST(PackedYuv422Decoder, Yuy2_BasicMacropixel)
 
     // YUY2 macropixel: [Y0, U, Y1, V]
     const uint8_t Y0 = 180, U = 100, Y1 = 200, V = 150;
-    std::vector<uint8_t> src = {Y0, U, Y1, V};
+    XBuffer<uint8_t> src = {Y0, U, Y1, V};
 
     int dstStride = 2 * 4;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), dstStride));
 
     // Compute expected RGB
     uint8_t r0, g0, b0, r1, g1, b1;
@@ -78,15 +76,15 @@ TEST(PackedYuv422Decoder, Yuy2_MultiRow)
     ASSERT_NE(dec, nullptr);
 
     // 2 rows, each with one macropixel (2 pixels)
-    std::vector<uint8_t> src = {
+    XBuffer<uint8_t> src = {
         128, 128, 128, 128, // row 0: Y=128, U=128, V=128 (should be ~grey)
         235, 128, 235, 128  // row 1: Y=235, U=128, V=128 (should be ~white)
     };
 
     int dstStride = 2 * 4;
-    std::vector<uint8_t> dst(dstStride * 2, 0);
+    XBuffer<uint8_t> dst(dstStride * 2, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 2, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 2, dst.Data(), dstStride));
     // Just verify it doesn't crash and writes something
     // Alpha bytes should be 0xFF
     EXPECT_EQ(dst[3], 0xFF);
@@ -105,12 +103,12 @@ TEST(PackedYuv422Decoder, Uyvy_BasicMacropixel)
 
     // UYVY: [U, Y0, V, Y1]
     const uint8_t Y0 = 180, U = 100, Y1 = 200, V = 150;
-    std::vector<uint8_t> src = {U, Y0, V, Y1};
+    XBuffer<uint8_t> src = {U, Y0, V, Y1};
 
     int dstStride = 2 * 4;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), dstStride));
 
     uint8_t r0, g0, b0, r1, g1, b1;
     RefYuvToRgb(Y0, U, V, r0, g0, b0);
@@ -140,12 +138,12 @@ TEST(PackedYuv422Decoder, NeutralGrey)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src = {128, 128, 128, 128};
+    XBuffer<uint8_t> src = {128, 128, 128, 128};
 
     int dstStride = 8;
-    std::vector<uint8_t> dst(dstStride, 0);
+    XBuffer<uint8_t> dst(dstStride, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), dstStride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), dstStride));
 
     // R, G, B should all be close to the same value
     int r = dst[2], g = dst[1], b = dst[0];
@@ -163,10 +161,10 @@ TEST(PackedYuv422Decoder, OddWidthReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(3 * 2, 0);
-    std::vector<uint8_t> dst(3 * 4, 0);
+    XBuffer<uint8_t> src(3 * 2, 0);
+    XBuffer<uint8_t> dst(3 * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 3, 1, dst.data(), 12));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 3, 1, dst.Data(), 12));
 }
 
 TEST(PackedYuv422Decoder, NullInputReturnsFalse)
@@ -175,8 +173,8 @@ TEST(PackedYuv422Decoder, NullInputReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(8, 0);
-    EXPECT_FALSE(dec->Decode(nullptr, 4, 2, 1, dst.data(), 8));
+    XBuffer<uint8_t> dst(8, 0);
+    EXPECT_FALSE(dec->Decode(nullptr, 4, 2, 1, dst.Data(), 8));
 }
 
 TEST(PackedYuv422Decoder, NullOutputReturnsFalse)
@@ -185,8 +183,8 @@ TEST(PackedYuv422Decoder, NullOutputReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(4, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 2, 1, nullptr, 8));
+    XBuffer<uint8_t> src(4, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 2, 1, nullptr, 8));
 }
 
 TEST(PackedYuv422Decoder, InsufficientDataReturnsFalse)
@@ -195,10 +193,10 @@ TEST(PackedYuv422Decoder, InsufficientDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(8, 0); // need 4*2*4=32 bytes
-    std::vector<uint8_t> dst(4 * 4 * 4, 0);
+    XBuffer<uint8_t> src(8, 0); // need 4*2*4=32 bytes
+    XBuffer<uint8_t> dst(4 * 4 * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), 16));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), 16));
 }
 
 TEST(PackedYuv422Decoder, InsufficientOutputStrideReturnsFalse)
@@ -207,9 +205,9 @@ TEST(PackedYuv422Decoder, InsufficientOutputStrideReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src = {128, 128, 128, 128};
-    std::vector<uint8_t> dst(7, 0); // width * 4 would be 8
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 2, 1, dst.data(), 7));
+    XBuffer<uint8_t> src = {128, 128, 128, 128};
+    XBuffer<uint8_t> dst(7, 0); // width * 4 would be 8
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 2, 1, dst.Data(), 7));
 }
 
 // ===========================================================================

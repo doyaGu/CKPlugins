@@ -3,26 +3,24 @@
 // Uses synthetic temp files constructed via TestUtils builders.
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "AviDemuxer.h"
 #include "TestUtils.h"
-
 #include <algorithm>
-#include <vector>
 #include <cstdint>
 
 using namespace testutil;
 
 namespace {
 
-void PatchU64LE(std::vector<uint8_t> &buf, size_t offset, uint64_t v)
+void PatchU64LE(XBuffer<uint8_t> &buf, size_t offset, uint64_t v)
 {
     for (int i = 0; i < 8; ++i)
         buf[offset + static_cast<size_t>(i)] = static_cast<uint8_t>((v >> (i * 8)) & 0xFFu);
 }
 
-std::vector<uint8_t> BuildHeaderStandardIndxAvi(const std::vector<std::vector<uint8_t>> &framePayloads,
+XBuffer<uint8_t> BuildHeaderStandardIndxAvi(const XBuffer<XBuffer<uint8_t>> &framePayloads,
                                                  bool fieldIndex)
 {
     const int32_t width = 4;
@@ -31,59 +29,59 @@ std::vector<uint8_t> BuildHeaderStandardIndxAvi(const std::vector<std::vector<ui
     const uint32_t fps = 30;
     const uint32_t streamChunkId = avi::StreamChunkId(0, avi::kStreamType_vids);
 
-    std::vector<uint8_t> hdrlInner;
-    auto avih = MakeAvihChunk(1, width, height, 1000000u / fps, static_cast<uint32_t>(framePayloads.size()));
-    AppendBytes(hdrlInner, avih.data(), avih.size());
+    XBuffer<uint8_t> hdrlInner;
+    auto avih = MakeAvihChunk(1, width, height, 1000000u / fps, static_cast<uint32_t>(framePayloads.Size()));
+    AppendBytes(hdrlInner, avih.Data(), avih.Size());
 
-    std::vector<uint8_t> strlInner;
+    XBuffer<uint8_t> strlInner;
     auto strh = MakeStrhChunk(avi::kStreamType_vids, avi::kCodec_RGB, 1, fps,
-                              static_cast<uint32_t>(framePayloads.size()));
+                              static_cast<uint32_t>(framePayloads.Size()));
     auto strf = MakeStrfVideoChunk(width, height, bpp, avi::kCodec_RGB);
-    AppendBytes(strlInner, strh.data(), strh.size());
-    AppendBytes(strlInner, strf.data(), strf.size());
+    AppendBytes(strlInner, strh.Data(), strh.Size());
+    AppendBytes(strlInner, strf.Data(), strf.Size());
 
-    std::vector<uint8_t> indxData;
+    XBuffer<uint8_t> indxData;
     AppendU16LE(indxData, fieldIndex ? 3u : 2u); // wLongsPerEntry
     AppendU8(indxData, fieldIndex ? avi::kAVI_INDEX_2FIELD : 0u); // bIndexSubType
     AppendU8(indxData, avi::kAVI_INDEX_OF_CHUNKS); // bIndexType
-    AppendU32LE(indxData, static_cast<uint32_t>(framePayloads.size())); // nEntriesInUse
+    AppendU32LE(indxData, static_cast<uint32_t>(framePayloads.Size())); // nEntriesInUse
     AppendU32LE(indxData, streamChunkId); // dwChunkId
     AppendU64LE(indxData, 0); // qwBaseOffset (patched later)
     AppendU32LE(indxData, 0); // dwReserved
     for (const auto &payload : framePayloads)
     {
         AppendU32LE(indxData, 0); // dwOffset (patched later)
-        AppendU32LE(indxData, static_cast<uint32_t>(payload.size())); // dwSize
+        AppendU32LE(indxData, static_cast<uint32_t>(payload.Size())); // dwSize
         if (fieldIndex)
             AppendU32LE(indxData, 0); // dwOffsetField2
     }
     auto indx = MakeChunk(avi::kFourCC_indx, indxData);
-    const size_t indxOffsetInStrlInner = strlInner.size();
-    AppendBytes(strlInner, indx.data(), indx.size());
+    const size_t indxOffsetInStrlInner = strlInner.Size();
+    AppendBytes(strlInner, indx.Data(), indx.Size());
 
     auto strl = MakeListChunk(avi::kFourCC_strl, strlInner);
-    const size_t strlOffsetInHdrlInner = hdrlInner.size();
-    AppendBytes(hdrlInner, strl.data(), strl.size());
+    const size_t strlOffsetInHdrlInner = hdrlInner.Size();
+    AppendBytes(hdrlInner, strl.Data(), strl.Size());
     auto hdrl = MakeListChunk(avi::kFourCC_hdrl, hdrlInner);
 
-    std::vector<uint8_t> moviInner;
-    std::vector<size_t> frameHeaderOffsetsInMoviInner;
+    XBuffer<uint8_t> moviInner;
+    XBuffer<size_t> frameHeaderOffsetsInMoviInner;
     for (const auto &payload : framePayloads)
     {
-        frameHeaderOffsetsInMoviInner.push_back(moviInner.size());
+        frameHeaderOffsetsInMoviInner.PushBack(moviInner.Size());
         auto chunk = MakeChunk(streamChunkId, payload);
-        AppendBytes(moviInner, chunk.data(), chunk.size());
+        AppendBytes(moviInner, chunk.Data(), chunk.Size());
     }
     auto movi = MakeListChunk(avi::kFourCC_movi, moviInner);
 
-    std::vector<uint8_t> riffInner;
-    const size_t hdrlOffsetInRiffInner = riffInner.size();
-    AppendBytes(riffInner, hdrl.data(), hdrl.size());
-    const size_t moviOffsetInRiffInner = riffInner.size();
-    AppendBytes(riffInner, movi.data(), movi.size());
-    std::vector<uint8_t> file = MakeRiffFile(avi::kFourCC_AVI, riffInner);
+    XBuffer<uint8_t> riffInner;
+    const size_t hdrlOffsetInRiffInner = riffInner.Size();
+    AppendBytes(riffInner, hdrl.Data(), hdrl.Size());
+    const size_t moviOffsetInRiffInner = riffInner.Size();
+    AppendBytes(riffInner, movi.Data(), movi.Size());
+    XBuffer<uint8_t> file = MakeRiffFile(avi::kFourCC_AVI, riffInner);
 
-    if (frameHeaderOffsetsInMoviInner.empty())
+    if (frameHeaderOffsetsInMoviInner.IsEmpty())
         return file;
 
     // File layout:
@@ -98,7 +96,7 @@ std::vector<uint8_t> BuildHeaderStandardIndxAvi(const std::vector<std::vector<ui
 
     const size_t entryStride = fieldIndex ? 12u : 8u;
     const size_t entriesOffset = indxDataOffset + sizeof(avi::AviStdIndexHeader);
-    const size_t entryCount = std::min(framePayloads.size(), frameHeaderOffsetsInMoviInner.size());
+    const size_t entryCount = std::min(framePayloads.Size(), frameHeaderOffsetsInMoviInner.Size());
     for (size_t i = 0; i < entryCount; ++i)
     {
         const uint64_t dataOffset = static_cast<uint64_t>(moviDataOffset + frameHeaderOffsetsInMoviInner[i] + 8u);
@@ -162,7 +160,7 @@ protected:
         // 4x4 RGB24 bottom-up: stride = ((4*24+31)&~31)/8 = 12 bytes/row
         // Total = 12 * 4 = 48 bytes
         int srcStride = ((m_Width * m_Bpp + 31) & ~31) / 8;
-        std::vector<uint8_t> frameData(srcStride * m_Height, 0);
+        XBuffer<uint8_t> frameData(srcStride * m_Height, 0);
         // Set first pixel (bottom-left): BGR = (0xFF, 0x00, 0x00) -> blue
         frameData[0] = 0xFF;
         frameData[1] = 0x00;
@@ -176,7 +174,7 @@ protected:
     int m_Width;
     int m_Height;
     int m_Bpp;
-    std::vector<uint8_t> m_FileData;
+    XBuffer<uint8_t> m_FileData;
     std::unique_ptr<TempFile> m_TempFile;
 };
 
@@ -283,12 +281,12 @@ TEST_F(AviDemuxerMinimalTest, ReadFrameDataReturnsCorrectBytes)
     AviDemuxer demuxer;
     ASSERT_TRUE(demuxer.Open(m_TempFile->CPath()));
 
-    std::vector<uint8_t> frameData;
+    XBuffer<uint8_t> frameData;
     EXPECT_TRUE(demuxer.ReadFrameData(0, 0, frameData));
-    EXPECT_FALSE(frameData.empty());
+    EXPECT_FALSE(frameData.IsEmpty());
 
     // First 3 bytes should be our known pixel BGR = (0xFF, 0x00, 0x00)
-    ASSERT_GE(frameData.size(), 3u);
+    ASSERT_GE(frameData.Size(), 3u);
     EXPECT_EQ(frameData[0], 0xFF);
     EXPECT_EQ(frameData[1], 0x00);
     EXPECT_EQ(frameData[2], 0x00);
@@ -299,12 +297,12 @@ TEST_F(AviDemuxerMinimalTest, ReadFrameDataOobReturnsFalse)
     AviDemuxer demuxer;
     ASSERT_TRUE(demuxer.Open(m_TempFile->CPath()));
 
-    std::vector<uint8_t> out;
+    XBuffer<uint8_t> out;
     EXPECT_FALSE(demuxer.ReadFrameData(-1, 0, out));
-    EXPECT_TRUE(out.empty());
+    EXPECT_TRUE(out.IsEmpty());
 
     EXPECT_FALSE(demuxer.ReadFrameData(0, 99, out));
-    EXPECT_TRUE(out.empty());
+    EXPECT_TRUE(out.IsEmpty());
 }
 
 // ===========================================================================
@@ -338,7 +336,7 @@ TEST(AviDemuxerMultiFrame, ThreeFramesCounted)
 {
     int w = 4, h = 4, bpp = 24;
     int srcStride = ((w * bpp + 31) & ~31) / 8;
-    std::vector<uint8_t> frame(srcStride * h, 0x42);
+    XBuffer<uint8_t> frame(srcStride * h, 0x42);
 
     auto data = BuildMinimalAvi(w, h, static_cast<uint16_t>(bpp), avi::kCodec_RGB,
                                  25, {frame, frame, frame});
@@ -351,9 +349,9 @@ TEST(AviDemuxerMultiFrame, ThreeFramesCounted)
     // All three frames should be readable
     for (int i = 0; i < 3; ++i)
     {
-        std::vector<uint8_t> out;
+        XBuffer<uint8_t> out;
         EXPECT_TRUE(demuxer.ReadFrameData(0, i, out));
-        EXPECT_EQ(out.size(), static_cast<size_t>(srcStride * h));
+        EXPECT_EQ(out.Size(), static_cast<size_t>(srcStride * h));
     }
 }
 
@@ -366,7 +364,7 @@ TEST(AviDemuxerDuration, ZeroFrameRateReturnsZero)
     // Build an AVI with scale=0 (which gives frameRate 0.0)
     int w = 4, h = 4, bpp = 24;
     int srcStride = ((w * bpp + 31) & ~31) / 8;
-    std::vector<uint8_t> frame(srcStride * h, 0);
+    XBuffer<uint8_t> frame(srcStride * h, 0);
 
     // Use BuildMinimalAvi with fps=0 - but since BuildMinimalAvi divides 1000000/fps,
     // we need to construct manually with scale=0.
@@ -385,8 +383,8 @@ TEST(AviDemuxerOpenDml, HeaderStandardIndxWithoutIdx1ParsesFrames)
 {
     int w = 4, h = 4, bpp = 24;
     int srcStride = ((w * bpp + 31) & ~31) / 8;
-    std::vector<uint8_t> frame0(srcStride * h, 0x11);
-    std::vector<uint8_t> frame1(srcStride * h, 0x22);
+    XBuffer<uint8_t> frame0(srcStride * h, 0x11);
+    XBuffer<uint8_t> frame1(srcStride * h, 0x22);
 
     auto data = BuildHeaderStandardIndxAvi({frame0, frame1}, false);
     TempFile file(data, ".avi");
@@ -395,9 +393,9 @@ TEST(AviDemuxerOpenDml, HeaderStandardIndxWithoutIdx1ParsesFrames)
     ASSERT_TRUE(demuxer.Open(file.CPath()));
     EXPECT_EQ(demuxer.GetFrameCount(0), 2);
 
-    std::vector<uint8_t> out;
+    XBuffer<uint8_t> out;
     ASSERT_TRUE(demuxer.ReadFrameData(0, 1, out));
-    ASSERT_EQ(out.size(), frame1.size());
+    ASSERT_EQ(out.Size(), frame1.Size());
     EXPECT_EQ(out[0], 0x22);
 }
 
@@ -405,7 +403,7 @@ TEST(AviDemuxerOpenDml, HeaderFieldIndexRetainsWholeFrame)
 {
     int w = 4, h = 4, bpp = 24;
     int srcStride = ((w * bpp + 31) & ~31) / 8;
-    std::vector<uint8_t> frame(srcStride * h, 0x55);
+    XBuffer<uint8_t> frame(srcStride * h, 0x55);
 
     auto data = BuildHeaderStandardIndxAvi({frame}, true);
     TempFile file(data, ".avi");
@@ -413,14 +411,14 @@ TEST(AviDemuxerOpenDml, HeaderFieldIndexRetainsWholeFrame)
     AviDemuxer demuxer;
     ASSERT_TRUE(demuxer.Open(file.CPath()));
     EXPECT_EQ(1, demuxer.GetFrameCount(0));
-    std::vector<uint8_t> out;
+    XBuffer<uint8_t> out;
     ASSERT_TRUE(demuxer.ReadFrameData(0, 0, out));
     EXPECT_EQ(frame, out);
 }
 
 TEST(AviDemuxerVideoFormat, BiRgb32DefaultsToOpaqueAlphaMask)
 {
-    std::vector<uint8_t> frame = {0x11, 0x22, 0x33, 0x00};
+    XBuffer<uint8_t> frame = {0x11, 0x22, 0x33, 0x00};
     auto data = BuildMinimalAvi(1, 1, 32, avi::kCodec_RGB, 30, {frame});
     TempFile file(data, ".avi");
 

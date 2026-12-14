@@ -13,6 +13,9 @@
  * Note: PCX save is not implemented (read-only format in this library)
  */
 
+#include "XBuffer.h"
+#include "XText.h"
+#include "XTextStream.h"
 #include "TestFramework.h"
 #include "PcxReader.h"
 #include <cstring>
@@ -48,7 +51,7 @@ struct PCXHeader {
 #pragma pack(pop)
 
 // Simple RLE encoder for PCX
-void pcxRleEncode(const uint8_t* src, int count, std::vector<uint8_t>& out) {
+void pcxRleEncode(const uint8_t* src, int count, XBuffer<uint8_t>& out) {
     int i = 0;
     while (i < count) {
         uint8_t byte = src[i];
@@ -57,18 +60,18 @@ void pcxRleEncode(const uint8_t* src, int count, std::vector<uint8_t>& out) {
             ++runLen;
         }
         if (runLen > 1 || byte >= 0xC0) {
-            out.push_back(static_cast<uint8_t>(0xC0 | runLen));
-            out.push_back(byte);
+            out.PushBack(static_cast<uint8_t>(0xC0 | runLen));
+            out.PushBack(byte);
         } else {
-            out.push_back(byte);
+            out.PushBack(byte);
         }
         i += runLen;
     }
 }
 
 // Generate a simple 8-bit paletted PCX (256 colors with VGA palette marker)
-std::vector<uint8_t> generatePcx8bit(int width, int height, bool useGradient = true) {
-    std::vector<uint8_t> data;
+XBuffer<uint8_t> generatePcx8bit(int width, int height, bool useGradient = true) {
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -88,10 +91,10 @@ std::vector<uint8_t> generatePcx8bit(int width, int height, bool useGradient = t
 
     // Write header
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Generate and encode scanlines
-    std::vector<uint8_t> scanline(header.bytesPerLine);
+    XBuffer<uint8_t> scanline(header.bytesPerLine);
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             if (useGradient) {
@@ -104,24 +107,24 @@ std::vector<uint8_t> generatePcx8bit(int width, int height, bool useGradient = t
         for (int x = width; x < header.bytesPerLine; ++x) {
             scanline[x] = 0;
         }
-        pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+        pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
     }
 
     // VGA palette marker (0x0C) followed by 768 bytes
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
         // Simple grayscale ramp palette
-        data.push_back(static_cast<uint8_t>(i)); // R
-        data.push_back(static_cast<uint8_t>(i)); // G
-        data.push_back(static_cast<uint8_t>(i)); // B
+        data.PushBack(static_cast<uint8_t>(i)); // R
+        data.PushBack(static_cast<uint8_t>(i)); // G
+        data.PushBack(static_cast<uint8_t>(i)); // B
     }
 
     return data;
 }
 
 // Generate a 24-bit RGB PCX (3 planes, 8 bits each)
-std::vector<uint8_t> generatePcx24bit(int width, int height) {
-    std::vector<uint8_t> data;
+XBuffer<uint8_t> generatePcx24bit(int width, int height) {
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -140,39 +143,39 @@ std::vector<uint8_t> generatePcx24bit(int width, int height) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Generate and encode scanlines (R plane, then G plane, then B plane per row)
-    std::vector<uint8_t> scanline(header.bytesPerLine);
+    XBuffer<uint8_t> scanline(header.bytesPerLine);
     for (int y = 0; y < height; ++y) {
         // Red plane
         for (int x = 0; x < width; ++x) {
             scanline[x] = static_cast<uint8_t>((x * 255) / (width > 1 ? width - 1 : 1));
         }
         for (int x = width; x < header.bytesPerLine; ++x) scanline[x] = 0;
-        pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+        pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
 
         // Green plane
         for (int x = 0; x < width; ++x) {
             scanline[x] = static_cast<uint8_t>((y * 255) / (height > 1 ? height - 1 : 1));
         }
         for (int x = width; x < header.bytesPerLine; ++x) scanline[x] = 0;
-        pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+        pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
 
         // Blue plane
         for (int x = 0; x < width; ++x) {
             scanline[x] = static_cast<uint8_t>(128);
         }
         for (int x = width; x < header.bytesPerLine; ++x) scanline[x] = 0;
-        pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+        pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
     }
 
     return data;
 }
 
 // Generate a 4-bit (16-color) PCX
-std::vector<uint8_t> generatePcx4bit(int width, int height) {
-    std::vector<uint8_t> data;
+XBuffer<uint8_t> generatePcx4bit(int width, int height) {
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -212,26 +215,26 @@ std::vector<uint8_t> generatePcx4bit(int width, int height) {
     memcpy(header.colorMap, egaPalette, 48);
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Generate scanlines (4 planes per row)
-    std::vector<uint8_t> scanline(header.bytesPerLine);
+    XBuffer<uint8_t> scanline(header.bytesPerLine);
     for (int y = 0; y < height; ++y) {
         // Generate 4-bit indices for this row
-        std::vector<uint8_t> indices(width);
+        XBuffer<uint8_t> indices(width);
         for (int x = 0; x < width; ++x) {
             indices[x] = static_cast<uint8_t>((x + y) % 16);
         }
 
         // Convert to 4 bit-planes
         for (int plane = 0; plane < 4; ++plane) {
-            memset(scanline.data(), 0, scanline.size());
+            memset(scanline.Data(), 0, scanline.Size());
             for (int x = 0; x < width; ++x) {
                 if (indices[x] & (1 << plane)) {
                     scanline[x / 8] |= (0x80 >> (x % 8));
                 }
             }
-            pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+            pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
         }
     }
 
@@ -239,8 +242,8 @@ std::vector<uint8_t> generatePcx4bit(int width, int height) {
 }
 
 // Generate a 1-bit monochrome PCX
-std::vector<uint8_t> generatePcx1bit(int width, int height) {
-    std::vector<uint8_t> data;
+XBuffer<uint8_t> generatePcx1bit(int width, int height) {
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -263,18 +266,18 @@ std::vector<uint8_t> generatePcx1bit(int width, int height) {
     header.colorMap[3] = 0xFF; header.colorMap[4] = 0xFF; header.colorMap[5] = 0xFF; // White
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Generate checkerboard pattern
-    std::vector<uint8_t> scanline(header.bytesPerLine);
+    XBuffer<uint8_t> scanline(header.bytesPerLine);
     for (int y = 0; y < height; ++y) {
-        memset(scanline.data(), 0, scanline.size());
+        memset(scanline.Data(), 0, scanline.Size());
         for (int x = 0; x < width; ++x) {
             if ((x + y) % 2 == 0) {
                 scanline[x / 8] |= (0x80 >> (x % 8));
             }
         }
-        pcxRleEncode(scanline.data(), header.bytesPerLine, data);
+        pcxRleEncode(scanline.Data(), header.bytesPerLine, data);
     }
 
     return data;
@@ -313,12 +316,12 @@ PcxTestResult readPcxMemory(const void* data, int size) {
     return result;
 }
 
-PcxTestResult readPcxFile(const std::string& path) {
+PcxTestResult readPcxFile(const XText& path) {
     PcxTestResult result;
     PcxReader reader;
     CKBitmapProperties* props = nullptr;
 
-    result.errorCode = reader.ReadFile(const_cast<char*>(path.c_str()), &props);
+    result.errorCode = reader.ReadFile(const_cast<char*>(path.CStr()), &props);
 
     if (result.errorCode == 0 && props) {
         result.width = props->m_Format.Width;
@@ -336,7 +339,7 @@ PcxTestResult readPcxFile(const std::string& path) {
     return result;
 }
 
-std::string getPcxTestImagePath(const std::string& filename) {
+XText getPcxTestImagePath(const XText& filename) {
     return joinPath(joinPath(g_TestImagesDir, "pcx"), filename);
 }
 
@@ -347,10 +350,10 @@ std::string getPcxTestImagePath(const std::string& filename) {
 //=============================================================================
 
 TEST(PcxReader, Generated_8bit_Small) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(16, 16);
-    ASSERT_TRUE(pcxData.size() > 128);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(16, 16);
+    ASSERT_TRUE(pcxData.Size() > 128);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
@@ -358,9 +361,9 @@ TEST(PcxReader, Generated_8bit_Small) {
 }
 
 TEST(PcxReader, Generated_8bit_Medium) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(100, 75);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(100, 75);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(75, result.height);
@@ -368,36 +371,36 @@ TEST(PcxReader, Generated_8bit_Medium) {
 
 TEST(PcxReader, Generated_8bit_OddWidth) {
     // Odd width tests padding handling
-    std::vector<uint8_t> pcxData = generatePcx8bit(33, 20);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(33, 20);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(33, result.width);
     ASSERT_EQ(20, result.height);
 }
 
 TEST(PcxReader, Generated_8bit_1x1) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(1, 1);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(1, 1);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(PcxReader, Generated_8bit_Wide) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(256, 10);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(256, 10);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(256, result.width);
     ASSERT_EQ(10, result.height);
 }
 
 TEST(PcxReader, Generated_8bit_Tall) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(10, 256);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(10, 256);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(10, result.width);
     ASSERT_EQ(256, result.height);
@@ -408,27 +411,27 @@ TEST(PcxReader, Generated_8bit_Tall) {
 //=============================================================================
 
 TEST(PcxReader, Generated_24bit_Small) {
-    std::vector<uint8_t> pcxData = generatePcx24bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx24bit(16, 16);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
 }
 
 TEST(PcxReader, Generated_24bit_Medium) {
-    std::vector<uint8_t> pcxData = generatePcx24bit(64, 48);
+    XBuffer<uint8_t> pcxData = generatePcx24bit(64, 48);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(64, result.width);
     ASSERT_EQ(48, result.height);
 }
 
 TEST(PcxReader, Generated_24bit_OddWidth) {
-    std::vector<uint8_t> pcxData = generatePcx24bit(31, 25);
+    XBuffer<uint8_t> pcxData = generatePcx24bit(31, 25);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(31, result.width);
     ASSERT_EQ(25, result.height);
@@ -439,18 +442,18 @@ TEST(PcxReader, Generated_24bit_OddWidth) {
 //=============================================================================
 
 TEST(PcxReader, Generated_4bit_Small) {
-    std::vector<uint8_t> pcxData = generatePcx4bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx4bit(16, 16);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
 }
 
 TEST(PcxReader, Generated_4bit_Medium) {
-    std::vector<uint8_t> pcxData = generatePcx4bit(80, 60);
+    XBuffer<uint8_t> pcxData = generatePcx4bit(80, 60);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(80, result.width);
     ASSERT_EQ(60, result.height);
@@ -461,27 +464,27 @@ TEST(PcxReader, Generated_4bit_Medium) {
 //=============================================================================
 
 TEST(PcxReader, Generated_1bit_Small) {
-    std::vector<uint8_t> pcxData = generatePcx1bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx1bit(16, 16);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
 }
 
 TEST(PcxReader, Generated_1bit_Medium) {
-    std::vector<uint8_t> pcxData = generatePcx1bit(100, 50);
+    XBuffer<uint8_t> pcxData = generatePcx1bit(100, 50);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(50, result.height);
 }
 
 TEST(PcxReader, Generated_1bit_OddWidth) {
-    std::vector<uint8_t> pcxData = generatePcx1bit(73, 41);
+    XBuffer<uint8_t> pcxData = generatePcx1bit(73, 41);
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(73, result.width);
     ASSERT_EQ(41, result.height);
@@ -492,24 +495,24 @@ TEST(PcxReader, Generated_1bit_OddWidth) {
 //=============================================================================
 
 TEST(PcxReader, Consistency_8bit) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(50, 50);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(50, 50);
 
-    PcxTestResult result1 = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result1 = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result1.errorCode);
 
-    PcxTestResult result2 = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result2 = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result2.errorCode);
 
     ASSERT_EQ(result1.crc, result2.crc);
 }
 
 TEST(PcxReader, Consistency_24bit) {
-    std::vector<uint8_t> pcxData = generatePcx24bit(50, 50);
+    XBuffer<uint8_t> pcxData = generatePcx24bit(50, 50);
 
-    PcxTestResult result1 = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result1 = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result1.errorCode);
 
-    PcxTestResult result2 = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result2 = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_EQ(0, result2.errorCode);
 
     ASSERT_EQ(result1.crc, result2.crc);
@@ -520,11 +523,11 @@ TEST(PcxReader, Consistency_24bit) {
 //=============================================================================
 
 TEST(PcxReader, OutputFormat_BGRA32) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(32, 32);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(32, 32);
 
     PcxReader reader;
     CKBitmapProperties* props = nullptr;
-    int err = reader.ReadMemory(pcxData.data(), static_cast<int>(pcxData.size()), &props);
+    int err = reader.ReadMemory(pcxData.Data(), static_cast<int>(pcxData.Size()), &props);
 
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props != nullptr);
@@ -547,29 +550,29 @@ TEST(PcxReader, OutputFormat_BGRA32) {
 //=============================================================================
 
 TEST(PcxReader, Invalid_Manufacturer) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(16, 16);
-    ASSERT_TRUE(pcxData.size() > 0);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(16, 16);
+    ASSERT_TRUE(pcxData.Size() > 0);
 
     // Corrupt manufacturer byte (should be 0x0A)
     pcxData[0] = 0xFF;
 
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Truncated_Header) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(16, 16);
 
     // Truncate to less than 128 bytes
-    PcxTestResult result = readPcxMemory(pcxData.data(), 64);
+    PcxTestResult result = readPcxMemory(pcxData.Data(), 64);
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Truncated_Data) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(16, 16);
 
     // Truncate image data (keep header + a few bytes)
-    PcxTestResult result = readPcxMemory(pcxData.data(), 140);
+    PcxTestResult result = readPcxMemory(pcxData.Data(), 140);
     // Some readers handle truncated data gracefully, others return errors
     // Just verify no crash
     ASSERT_TRUE(result.errorCode == 0 || result.errorCode != 0);
@@ -582,14 +585,14 @@ TEST(PcxReader, Empty_File) {
 }
 
 TEST(PcxReader, ZeroSize_Image) {
-    std::vector<uint8_t> pcxData = generatePcx8bit(16, 16);
+    XBuffer<uint8_t> pcxData = generatePcx8bit(16, 16);
 
     // Set xMax < xMin (zero width)
     pcxData[8] = 0xFF; pcxData[9] = 0xFF; // xMax = 0xFFFF (will wrap)
     pcxData[4] = 0x00; pcxData[5] = 0x00; // xMin = 0
 
     // This creates an invalid dimension scenario
-    PcxTestResult result = readPcxMemory(pcxData.data(), static_cast<int>(pcxData.size()));
+    PcxTestResult result = readPcxMemory(pcxData.Data(), static_cast<int>(pcxData.Size()));
     // May or may not fail depending on implementation - just verify no crash
     ASSERT_TRUE(true);
 }
@@ -642,27 +645,27 @@ TEST(PcxReader, IsAlphaSaved) {
 //=============================================================================
 
 TEST(PcxReader, FileCorpus_IfExists) {
-    std::string pcxDir = joinPath(g_TestImagesDir, "pcx");
+    XText pcxDir = joinPath(g_TestImagesDir, "pcx");
     if (!directoryExists(pcxDir)) {
         // No PCX corpus available - this is acceptable, test passes
         ASSERT_TRUE(true);
         return;
     }
 
-    std::vector<std::string> files = listDirectory(pcxDir);
+    XBuffer<XText> files = listDirectory(pcxDir);
     int tested = 0;
     int passed = 0;
 
-    for (size_t i = 0; i < files.size(); ++i) {
-        std::string ext = toLower(getExtension(files[i]));
+    for (size_t i = 0; i < files.Size(); ++i) {
+        XText ext = toLower(getExtension(files[i]));
         if (ext != ".pcx") continue;
 
-        std::string path = joinPath(pcxDir, files[i]);
-        std::vector<uint8_t> data = readBinaryFile(path);
-        if (data.empty()) continue;
+        XText path = joinPath(pcxDir, files[i]);
+        XBuffer<uint8_t> data = readBinaryFile(path);
+        if (data.IsEmpty()) continue;
 
         ++tested;
-        PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+        PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
         if (result.errorCode == 0) {
             ++passed;
         }
@@ -684,7 +687,7 @@ TEST(PcxReader, FileCorpus_IfExists) {
 
 TEST(PcxReader, RLE_MaxRunLength) {
     // Generate image with large uniform areas to test max RLE runs (63 bytes)
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -703,26 +706,26 @@ TEST(PcxReader, RLE_MaxRunLength) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Encode uniform scanlines (all same color)
     for (int y = 0; y < 4; ++y) {
         uint8_t color = static_cast<uint8_t>(y * 50);
         // 128 bytes of same value: 63 + 63 + 2 runs
-        data.push_back(0xC0 | 63); data.push_back(color);
-        data.push_back(0xC0 | 63); data.push_back(color);
-        data.push_back(0xC0 | 2);  data.push_back(color);
+        data.PushBack(0xC0 | 63); data.PushBack(color);
+        data.PushBack(0xC0 | 63); data.PushBack(color);
+        data.PushBack(0xC0 | 2);  data.PushBack(color);
     }
 
     // VGA palette
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
     }
 
-    PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(128, result.width);
     ASSERT_EQ(4, result.height);
@@ -730,7 +733,7 @@ TEST(PcxReader, RLE_MaxRunLength) {
 
 TEST(PcxReader, RLE_LiteralBytes) {
     // Generate image with non-repeating pattern (literal bytes, not runs)
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -749,25 +752,25 @@ TEST(PcxReader, RLE_LiteralBytes) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Encode with all unique bytes (no runs possible)
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 16; ++x) {
             uint8_t val = static_cast<uint8_t>((x * 7 + y * 31) % 192); // Keep < 0xC0
-            data.push_back(val);
+            data.PushBack(val);
         }
     }
 
     // VGA palette
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
     }
 
-    PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(4, result.height);
@@ -778,96 +781,96 @@ TEST(PcxReader, RLE_LiteralBytes) {
 //=============================================================================
 
 TEST(PcxReader, Generated_1x1_8bit) {
-    std::vector<uint8_t> pcx = generatePcx8bit(1, 1);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(1, 1);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(PcxReader, Generated_1x1_24bit) {
-    std::vector<uint8_t> pcx = generatePcx24bit(1, 1);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx24bit(1, 1);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(PcxReader, Generated_2x2_8bit) {
-    std::vector<uint8_t> pcx = generatePcx8bit(2, 2);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(2, 2);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(2, result.width);
     ASSERT_EQ(2, result.height);
 }
 
 TEST(PcxReader, Generated_3x3_8bit) {
-    std::vector<uint8_t> pcx = generatePcx8bit(3, 3);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(3, 3);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(3, result.width);
     ASSERT_EQ(3, result.height);
 }
 
 TEST(PcxReader, Generated_7x11_24bit) {
-    std::vector<uint8_t> pcx = generatePcx24bit(7, 11);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx24bit(7, 11);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(7, result.width);
     ASSERT_EQ(11, result.height);
 }
 
 TEST(PcxReader, Generated_100x100_8bit) {
-    std::vector<uint8_t> pcx = generatePcx8bit(100, 100);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(100, 100);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(100, result.height);
 }
 
 TEST(PcxReader, Generated_128x128_24bit) {
-    std::vector<uint8_t> pcx = generatePcx24bit(128, 128);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx24bit(128, 128);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(128, result.width);
     ASSERT_EQ(128, result.height);
 }
 
 TEST(PcxReader, Generated_WideImage_512x8) {
-    std::vector<uint8_t> pcx = generatePcx8bit(512, 8);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(512, 8);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(512, result.width);
     ASSERT_EQ(8, result.height);
 }
 
 TEST(PcxReader, Generated_TallImage_8x512) {
-    std::vector<uint8_t> pcx = generatePcx8bit(8, 512);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(8, 512);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(8, result.width);
     ASSERT_EQ(512, result.height);
 }
 
 TEST(PcxReader, Generated_NonPow2_37x53) {
-    std::vector<uint8_t> pcx = generatePcx8bit(37, 53);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(37, 53);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(37, result.width);
     ASSERT_EQ(53, result.height);
 }
 
 TEST(PcxReader, Generated_PrimeSize_127x131) {
-    std::vector<uint8_t> pcx = generatePcx24bit(127, 131);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx24bit(127, 131);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(127, result.width);
     ASSERT_EQ(131, result.height);
 }
 
 TEST(PcxReader, Generated_OddWidth_15x16) {
-    std::vector<uint8_t> pcx = generatePcx8bit(15, 16);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(15, 16);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(15, result.width);
     ASSERT_EQ(16, result.height);
@@ -877,8 +880,8 @@ TEST(PcxReader, Generated_4bit_Various) {
     // Test multiple 4-bit sizes
     int sizes[][2] = {{8, 8}, {16, 16}, {32, 16}, {64, 64}};
     for (int i = 0; i < 4; ++i) {
-        std::vector<uint8_t> pcx = generatePcx4bit(sizes[i][0], sizes[i][1]);
-        PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+        XBuffer<uint8_t> pcx = generatePcx4bit(sizes[i][0], sizes[i][1]);
+        PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
         ASSERT_EQ(0, result.errorCode);
         ASSERT_EQ(sizes[i][0], result.width);
         ASSERT_EQ(sizes[i][1], result.height);
@@ -888,8 +891,8 @@ TEST(PcxReader, Generated_4bit_Various) {
 TEST(PcxReader, Generated_1bit_Various) {
     int sizes[][2] = {{8, 8}, {16, 16}, {32, 8}, {64, 64}};
     for (int i = 0; i < 4; ++i) {
-        std::vector<uint8_t> pcx = generatePcx1bit(sizes[i][0], sizes[i][1]);
-        PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+        XBuffer<uint8_t> pcx = generatePcx1bit(sizes[i][0], sizes[i][1]);
+        PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
         ASSERT_EQ(0, result.errorCode);
         ASSERT_EQ(sizes[i][0], result.width);
         ASSERT_EQ(sizes[i][1], result.height);
@@ -901,67 +904,67 @@ TEST(PcxReader, Generated_1bit_Various) {
 //=============================================================================
 
 TEST(PcxReader, Negative_TruncatedHeader) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
-    pcx.resize(64);  // Truncate header
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
+    pcx.Resize(64);  // Truncate header
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Negative_TruncatedPixelData) {
-    std::vector<uint8_t> pcx = generatePcx8bit(32, 32);
-    pcx.resize(128 + 50);  // Header + partial pixels
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    XBuffer<uint8_t> pcx = generatePcx8bit(32, 32);
+    pcx.Resize(128 + 50);  // Header + partial pixels
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     // Reader may either reject or partially decode - test for no crash
     ASSERT_TRUE(result.errorCode != 0 || result.width == 32);
 }
 
 TEST(PcxReader, Negative_TruncatedPalette) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     // Remove part of the VGA palette
-    pcx.resize(pcx.size() - 200);
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    pcx.Resize(pcx.Size() - 200);
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     // Reader may use EGA fallback or partially decode - test for no crash
     ASSERT_TRUE(result.errorCode != 0 || result.width == 4);
 }
 
 TEST(PcxReader, Negative_InvalidManufacturer) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     pcx[0] = 0x00;  // Invalid manufacturer
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Negative_InvalidBitsPerPixel) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     pcx[3] = 7;  // Invalid bits per pixel
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Negative_ZeroWidth) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     // Set xMax < xMin (results in zero/negative width)
     pcx[4] = 1; pcx[5] = 0;  // xMin = 1
     pcx[8] = 0; pcx[9] = 0;  // xMax = 0
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Negative_ZeroHeight) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     // Set yMax < yMin
     pcx[6] = 1; pcx[7] = 0;  // yMin = 1
     pcx[10] = 0; pcx[11] = 0; // yMax = 0
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(PcxReader, Negative_VeryLargeDimensions) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     // Set dimensions to max
     pcx[8] = 0xFF; pcx[9] = 0xFF;   // xMax
     pcx[10] = 0xFF; pcx[11] = 0xFF; // yMax
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -977,15 +980,15 @@ TEST(PcxReader, Negative_OneByte) {
 }
 
 TEST(PcxReader, Negative_MissingPaletteMarker) {
-    std::vector<uint8_t> pcx = generatePcx8bit(4, 4);
+    XBuffer<uint8_t> pcx = generatePcx8bit(4, 4);
     // Find and corrupt the 0x0C palette marker
-    for (size_t i = 128; i < pcx.size(); ++i) {
-        if (pcx[i] == 0x0C && pcx.size() - i >= 769) {
+    for (size_t i = 128; i < pcx.Size(); ++i) {
+        if (pcx[i] == 0x0C && pcx.Size() - i >= 769) {
             pcx[i] = 0x00;  // Corrupt marker
             break;
         }
     }
-    PcxTestResult result = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult result = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     // Should either fail or fallback to EGA palette
     // This tests robustness
     ASSERT_TRUE(result.errorCode == 0 || result.errorCode != 0);
@@ -996,15 +999,15 @@ TEST(PcxReader, Negative_MissingPaletteMarker) {
 //=============================================================================
 
 TEST(PcxReader, MemoryFileConsistency_8bit) {
-    std::vector<uint8_t> pcx = generatePcx8bit(32, 32);
+    XBuffer<uint8_t> pcx = generatePcx8bit(32, 32);
     
-    PcxTestResult memResult = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult memResult = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
-    std::string tempPath = joinPath(g_TestOutputDir, "pcx_consistency_test.pcx");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "pcx_consistency_test.pcx");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(pcx.data(), 1, pcx.size(), f);
+        fwrite(pcx.Data(), 1, pcx.Size(), f);
         fclose(f);
         
         PcxTestResult fileResult = readPcxFile(tempPath);
@@ -1016,15 +1019,15 @@ TEST(PcxReader, MemoryFileConsistency_8bit) {
 }
 
 TEST(PcxReader, MemoryFileConsistency_24bit) {
-    std::vector<uint8_t> pcx = generatePcx24bit(64, 64);
+    XBuffer<uint8_t> pcx = generatePcx24bit(64, 64);
     
-    PcxTestResult memResult = readPcxMemory(pcx.data(), static_cast<int>(pcx.size()));
+    PcxTestResult memResult = readPcxMemory(pcx.Data(), static_cast<int>(pcx.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
-    std::string tempPath = joinPath(g_TestOutputDir, "pcx_consistency_24.pcx");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "pcx_consistency_24.pcx");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(pcx.data(), 1, pcx.size(), f);
+        fwrite(pcx.Data(), 1, pcx.Size(), f);
         fclose(f);
         
         PcxTestResult fileResult = readPcxFile(tempPath);
@@ -1041,11 +1044,11 @@ TEST(PcxReader, MultipleInstancesIndependent) {
     PcxReader reader1;
     PcxReader reader2;
     
-    std::vector<uint8_t> pcx1 = generatePcx8bit(16, 16);
-    std::vector<uint8_t> pcx2 = generatePcx8bit(32, 32);
+    XBuffer<uint8_t> pcx1 = generatePcx8bit(16, 16);
+    XBuffer<uint8_t> pcx2 = generatePcx8bit(32, 32);
     
-    PcxTestResult result1 = readPcxMemory(pcx1.data(), static_cast<int>(pcx1.size()));
-    PcxTestResult result2 = readPcxMemory(pcx2.data(), static_cast<int>(pcx2.size()));
+    PcxTestResult result1 = readPcxMemory(pcx1.Data(), static_cast<int>(pcx1.Size()));
+    PcxTestResult result2 = readPcxMemory(pcx2.Data(), static_cast<int>(pcx2.Size()));
     
     ASSERT_EQ(0, result1.errorCode);
     ASSERT_EQ(0, result2.errorCode);
@@ -1055,11 +1058,11 @@ TEST(PcxReader, MultipleInstancesIndependent) {
 
 TEST(PcxReader, ReaderReuse) {
     PcxReader reader;
-    std::vector<uint8_t> pcx1 = generatePcx8bit(8, 8);
-    std::vector<uint8_t> pcx2 = generatePcx8bit(16, 16);
+    XBuffer<uint8_t> pcx1 = generatePcx8bit(8, 8);
+    XBuffer<uint8_t> pcx2 = generatePcx8bit(16, 16);
     
     CKBitmapProperties* props1 = nullptr;
-    int err1 = reader.ReadMemory(pcx1.data(), static_cast<int>(pcx1.size()), &props1);
+    int err1 = reader.ReadMemory(pcx1.Data(), static_cast<int>(pcx1.Size()), &props1);
     ASSERT_EQ(0, err1);
     if (props1) {
         ASSERT_EQ(8, props1->m_Format.Width);
@@ -1067,7 +1070,7 @@ TEST(PcxReader, ReaderReuse) {
     }
     
     CKBitmapProperties* props2 = nullptr;
-    int err2 = reader.ReadMemory(pcx2.data(), static_cast<int>(pcx2.size()), &props2);
+    int err2 = reader.ReadMemory(pcx2.Data(), static_cast<int>(pcx2.Size()), &props2);
     ASSERT_EQ(0, err2);
     if (props2) {
         ASSERT_EQ(16, props2->m_Format.Width);
@@ -1081,7 +1084,7 @@ TEST(PcxReader, ReaderReuse) {
 
 TEST(PcxReader, RLE_AllRunPackets) {
     // Image where every scanline is uniform color
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -1100,27 +1103,27 @@ TEST(PcxReader, RLE_AllRunPackets) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Each row is uniform color, encoded as max run
     for (int y = 0; y < 64; ++y) {
         uint8_t color = static_cast<uint8_t>(y % 192);
         // 64 bytes = one run of 63 + one literal
-        data.push_back(0xC0 | 63); // Run of 63
-        data.push_back(color);
-        data.push_back(0xC1);  // Run of 1
-        data.push_back(color);
+        data.PushBack(0xC0 | 63); // Run of 63
+        data.PushBack(color);
+        data.PushBack(0xC1);  // Run of 1
+        data.PushBack(color);
     }
 
     // VGA palette
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
     }
 
-    PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(64, result.width);
     ASSERT_EQ(64, result.height);
@@ -1128,7 +1131,7 @@ TEST(PcxReader, RLE_AllRunPackets) {
 
 TEST(PcxReader, RLE_AlternatingPattern) {
     // Checkerboard pattern - worst case for RLE
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -1147,26 +1150,26 @@ TEST(PcxReader, RLE_AlternatingPattern) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Alternating 0x00 and 0x01 - each needs literal encoding
     for (int y = 0; y < 32; ++y) {
         for (int x = 0; x < 32; ++x) {
             uint8_t val = static_cast<uint8_t>((x + y) % 2);
             // Literal byte (safe, under 0xC0)
-            data.push_back(val);
+            data.PushBack(val);
         }
     }
 
     // VGA palette
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
     }
 
-    PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
@@ -1174,7 +1177,7 @@ TEST(PcxReader, RLE_AlternatingPattern) {
 
 TEST(PcxReader, RLE_HighValueLiterals) {
     // Test bytes >= 0xC0 encoded as runs
-    std::vector<uint8_t> data;
+    XBuffer<uint8_t> data;
 
     PCXHeader header;
     memset(&header, 0, sizeof(header));
@@ -1193,26 +1196,26 @@ TEST(PcxReader, RLE_HighValueLiterals) {
     header.paletteInfo = 1;
 
     const uint8_t* hdr = reinterpret_cast<const uint8_t*>(&header);
-    data.insert(data.end(), hdr, hdr + 128);
+    data.Append(hdr, hdr + 128);
 
     // Encode high-value bytes (>= 0xC0) as run of 1
     for (int y = 0; y < 16; ++y) {
         for (int x = 0; x < 16; ++x) {
             uint8_t val = static_cast<uint8_t>(0xC0 + (x + y) % 64);
-            data.push_back(0xC1);  // Run of 1
-            data.push_back(val);
+            data.PushBack(0xC1);  // Run of 1
+            data.PushBack(val);
         }
     }
 
     // VGA palette
-    data.push_back(0x0C);
+    data.PushBack(0x0C);
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
-        data.push_back(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
+        data.PushBack(static_cast<uint8_t>(i));
     }
 
-    PcxTestResult result = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    PcxTestResult result = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
@@ -1227,11 +1230,11 @@ namespace {
 
 bool g_GeneratePcxFixtures = false;
 
-bool writePcxFixture(const std::string& name, const std::vector<uint8_t>& data) {
+bool writePcxFixture(const XText& name, const XBuffer<uint8_t>& data) {
     const auto path = joinPath(g_TestOutputDir, name);
-    if (!writeBinaryFile(path, data.data(), data.size())) return false;
+    if (!writeBinaryFile(path, data.Data(), data.Size())) return false;
     const auto file = readPcxFile(path);
-    const auto memory = readPcxMemory(data.data(), static_cast<int>(data.size()));
+    const auto memory = readPcxMemory(data.Data(), static_cast<int>(data.Size()));
     return file.errorCode == 0 && memory.errorCode == 0 && file.width == memory.width &&
         file.height == memory.height && file.crc == memory.crc;
 }
@@ -1278,23 +1281,23 @@ TEST(PcxReader, GenerateFixtures) {
 //=============================================================================
 
 TEST(PcxReader, AllPcxFixtures_MustDecode) {
-    std::string pcxDir = joinPath(g_TestImagesDir, "pcx");
+    XText pcxDir = joinPath(g_TestImagesDir, "pcx");
     if (!directoryExists(pcxDir)) FAIL_TEST("PCX images directory not found");
     
-    std::vector<std::string> pcxFiles = collectFilesWithExtension(pcxDir, ".pcx");
-    if (pcxFiles.empty()) FAIL_TEST("No PCX files found in corpus");
+    XBuffer<XText> pcxFiles = collectFilesWithExtension(pcxDir, ".pcx");
+    if (pcxFiles.IsEmpty()) FAIL_TEST("No PCX files found in corpus");
     
     CorpusTestStats stats;
-    std::vector<std::string> missingCrcs;
+    XBuffer<XText> missingCrcs;
     
-    for (size_t i = 0; i < pcxFiles.size(); ++i) {
-        const std::string& filename = pcxFiles[i];
-        std::string filepath = joinPath(pcxDir, filename);
+    for (size_t i = 0; i < pcxFiles.Size(); ++i) {
+        const XText& filename = pcxFiles[i];
+        XText filepath = joinPath(pcxDir, filename);
         
         PcxTestResult result = readPcxFile(filepath);
         
         if (result.errorCode != 0) {
-            stats.recordFail(filename, "decode failed with error " + std::to_string(result.errorCode));
+            stats.recordFail(filename, "decode failed with error " + XNumberText(result.errorCode));
             continue;
         }
         
@@ -1304,61 +1307,61 @@ TEST(PcxReader, AllPcxFixtures_MustDecode) {
         }
         
         // Check CRC if available
-        std::string key = "pcx/" + filename;
+        XText key = "pcx/" + filename;
         uint32_t expectedCrc;
         if (getReferenceCrc(key, expectedCrc)) {
             if (result.crc != expectedCrc) {
-                std::ostringstream oss;
+                XTextStream oss;
                 oss << "CRC mismatch: expected " << std::hex << expectedCrc 
                     << " got " << result.crc;
-                stats.recordFail(filename, oss.str());
+                stats.recordFail(filename, oss.Text());
                 continue;
             }
         } else {
-            missingCrcs.push_back(filename);
+            missingCrcs.PushBack(filename);
         }
         
         stats.recordPass();
     }
     
-    if (!missingCrcs.empty()) {
-        printf("    NOTE: %zu files have no reference CRC\n", missingCrcs.size());
+    if (!missingCrcs.IsEmpty()) {
+        printf("    NOTE: %zu files have no reference CRC\n", missingCrcs.Size());
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
 }
 
 TEST(PcxReader, AllPcxFixtures_MemoryConsistency) {
-    std::string pcxDir = joinPath(g_TestImagesDir, "pcx");
+    XText pcxDir = joinPath(g_TestImagesDir, "pcx");
     if (!directoryExists(pcxDir)) FAIL_TEST("PCX images directory not found");
     
-    std::vector<std::string> pcxFiles = collectFilesWithExtension(pcxDir, ".pcx");
-    if (pcxFiles.empty()) FAIL_TEST("No PCX files found in corpus");
+    XBuffer<XText> pcxFiles = collectFilesWithExtension(pcxDir, ".pcx");
+    if (pcxFiles.IsEmpty()) FAIL_TEST("No PCX files found in corpus");
     
     CorpusTestStats stats;
     
-    for (size_t i = 0; i < pcxFiles.size(); ++i) {
-        const std::string& filename = pcxFiles[i];
-        std::string filepath = joinPath(pcxDir, filename);
+    for (size_t i = 0; i < pcxFiles.Size(); ++i) {
+        const XText& filename = pcxFiles[i];
+        XText filepath = joinPath(pcxDir, filename);
         
         // Read via file API
         PcxTestResult fileResult = readPcxFile(filepath);
         
         // Read via memory API
-        std::vector<uint8_t> fileData = readBinaryFile(filepath);
-        if (fileData.empty()) {
+        XBuffer<uint8_t> fileData = readBinaryFile(filepath);
+        if (fileData.IsEmpty()) {
             stats.recordFail(filename, "failed to read file data");
             continue;
         }
         
-        PcxTestResult memResult = readPcxMemory(fileData.data(), static_cast<int>(fileData.size()));
+        PcxTestResult memResult = readPcxMemory(fileData.Data(), static_cast<int>(fileData.Size()));
         
         if (memResult.errorCode != fileResult.errorCode) {
             stats.recordFail(filename, "error code mismatch between file and memory read");
@@ -1366,10 +1369,10 @@ TEST(PcxReader, AllPcxFixtures_MemoryConsistency) {
         }
         
         if (memResult.crc != fileResult.crc) {
-            std::ostringstream oss;
+            XTextStream oss;
             oss << "CRC mismatch: file=" << std::hex << fileResult.crc 
                 << " mem=" << memResult.crc;
-            stats.recordFail(filename, oss.str());
+            stats.recordFail(filename, oss.Text());
             continue;
         }
         
@@ -1378,11 +1381,11 @@ TEST(PcxReader, AllPcxFixtures_MemoryConsistency) {
     
     if (stats.total == 0) FAIL_TEST("No PCX fixtures could be tested");
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }

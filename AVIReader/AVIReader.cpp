@@ -1,7 +1,5 @@
 #include "AVIReader.h"
-
 #include "VxMath.h"
-
 #include <cstring>
 #include <limits>
 
@@ -88,8 +86,8 @@ void AVIReader::ReleaseAll()
     m_VideoStream = -1;
     m_FrameCount = 0;
     m_OutputStride = 0;
-    m_FrameBuffer.clear();
-    m_CompressedBuf.clear();
+    m_FrameBuffer.Clear();
+    m_CompressedBuf.Clear();
     m_LastDecodedFrame = -1;
     m_Properties.m_Data = nullptr;
 }
@@ -120,12 +118,12 @@ bool AVIReader::DecodeFramePayload(int frameIndex)
         return false;
 
     // An empty AVI sample advances time without changing the decoded picture.
-    if (m_CompressedBuf.empty())
+    if (m_CompressedBuf.IsEmpty())
         return true;
 
-    return m_Decoder->Decode(m_CompressedBuf.data(), m_CompressedBuf.size(),
+    return m_Decoder->Decode(m_CompressedBuf.Data(), m_CompressedBuf.Size(),
                              m_Properties.m_Format.Width, m_Properties.m_Format.Height,
-                             m_FrameBuffer.data(), m_OutputStride);
+                             m_FrameBuffer.Data(), m_OutputStride);
 }
 
 bool AVIReader::DecodeFrameWithDependencies(int frameIndex)
@@ -158,8 +156,8 @@ bool AVIReader::DecodeFrameWithDependencies(int frameIndex)
         if (pictureFrame == m_FrameCount)
         {
             // A stream consisting entirely of dropped samples displays black.
-            memset(m_FrameBuffer.data(), 0, m_FrameBuffer.size());
-            for (size_t i = 3; i < m_FrameBuffer.size(); i += 4)
+            memset(m_FrameBuffer.Data(), 0, m_FrameBuffer.Size());
+            for (size_t i = 3; i < m_FrameBuffer.Size(); i += 4)
                 m_FrameBuffer[i] = 255;
             return true;
         }
@@ -314,7 +312,7 @@ CKERROR AVIReader::OpenFile(CKSTRING name)
     // Pre-allocate the frame buffer.
     try
     {
-        m_FrameBuffer.resize(frameBytes);
+        m_FrameBuffer.Resize(frameBytes);
     }
     catch (...)
     {
@@ -330,7 +328,7 @@ CKERROR AVIReader::OpenFile(CKSTRING name)
         return CKMOVIEERROR_UNSUPPORTEDFILE;
     }
 
-    m_Properties.m_Data = m_FrameBuffer.data();
+    m_Properties.m_Data = m_FrameBuffer.Data();
     return CK_OK;
 }
 
@@ -352,7 +350,7 @@ CKERROR AVIReader::ReadFrame(int f, CKMovieProperties **mp)
         return CKMOVIEERROR_READERROR;
     }
 
-    m_Properties.m_Data = m_FrameBuffer.data();
+    m_Properties.m_Data = m_FrameBuffer.Data();
     *mp = &m_Properties;
     return CK_OK;
 }

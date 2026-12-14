@@ -37,7 +37,7 @@ TEST(FrameDecoderFactory, Rgb16ReturnsDecoder)
 TEST(FrameDecoderFactory, Rgb8ReturnsDecoder)
 {
     auto info = MakeVideoStreamInfo(avi::kCodec_RGB, 4, 4, 8);
-    info.palette.resize(256, 0xFF000000u);
+    info.palette.Resize(256, 0xFF000000u);
     auto dec = CreateFrameDecoder(info);
     EXPECT_NE(dec, nullptr);
 }
@@ -45,7 +45,7 @@ TEST(FrameDecoderFactory, Rgb8ReturnsDecoder)
 TEST(FrameDecoderFactory, Rgb4ReturnsDecoder)
 {
     auto info = MakeVideoStreamInfo(avi::kCodec_RGB, 4, 4, 4);
-    info.palette.resize(16, 0xFF000000u);
+    info.palette.Resize(16, 0xFF000000u);
     auto dec = CreateFrameDecoder(info);
     EXPECT_NE(dec, nullptr);
 }
@@ -53,7 +53,7 @@ TEST(FrameDecoderFactory, Rgb4ReturnsDecoder)
 TEST(FrameDecoderFactory, Rgb1ReturnsDecoder)
 {
     auto info = MakeVideoStreamInfo(avi::kCodec_RGB, 4, 4, 1);
-    info.palette.resize(2, 0xFF000000u);
+    info.palette.Resize(2, 0xFF000000u);
     auto dec = CreateFrameDecoder(info);
     EXPECT_NE(dec, nullptr);
 }
@@ -69,7 +69,7 @@ TEST(FrameDecoderFactory, BitfieldsReturnsDecoder)
 TEST(FrameDecoderFactory, Rle8ReturnsDecoder)
 {
     auto info = MakeVideoStreamInfo(avi::kCodec_RLE8, 4, 4, 8);
-    info.palette.resize(256, 0xFF000000u);
+    info.palette.Resize(256, 0xFF000000u);
     auto dec = CreateFrameDecoder(info);
     EXPECT_NE(dec, nullptr);
 }

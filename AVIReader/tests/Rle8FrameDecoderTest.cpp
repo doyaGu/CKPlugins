@@ -2,19 +2,17 @@
 // Rle8FrameDecoderTest.cpp -- unit tests for Rle8FrameDecoder (BI_RLE8).
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 
 using namespace testutil;
 
 namespace {
 
-avi::AviStreamInfo MakeRle8Info(int w, int h, const std::vector<uint32_t> &palette = {})
+avi::AviStreamInfo MakeRle8Info(int w, int h, const XBuffer<uint32_t> &palette = {})
 {
     avi::AviStreamInfo info;
     info.type = avi::kStreamType_vids;
@@ -30,9 +28,9 @@ avi::AviStreamInfo MakeRle8Info(int w, int h, const std::vector<uint32_t> &palet
 }
 
 // Build a simple palette: index i -> ARGB (0xFF, i, i, i)
-std::vector<uint32_t> MakeGreyPalette()
+XBuffer<uint32_t> MakeGreyPalette()
 {
-    std::vector<uint32_t> pal(256);
+    XBuffer<uint32_t> pal(256);
     for (int i = 0; i < 256; ++i)
         pal[i] = 0xFF000000u |
                  (static_cast<uint32_t>(i) << 16) |
@@ -55,12 +53,12 @@ TEST(Rle8FrameDecoder, EndOfBitmapOnly)
     ASSERT_NE(dec, nullptr);
 
     // RLE data: just end-of-bitmap escape
-    std::vector<uint8_t> rle = {0x00, 0x01}; // EOB
+    XBuffer<uint8_t> rle = {0x00, 0x01}; // EOB
 
     int stride = 4 * 4; // 4 pixels * 4 bytes
-    std::vector<uint8_t> dst(stride * 4, 0xCC); // fill with sentinel
+    XBuffer<uint8_t> dst(stride * 4, 0xCC); // fill with sentinel
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride));
     // DeltaFrameDecoder initializes to zeros, so all pixels should be 0x00000000
     // (m_PreviousFrame starts zeroed)
     EXPECT_EQ(dst[0], 0x00);
@@ -78,15 +76,15 @@ TEST(Rle8FrameDecoder, RunEncoding)
     ASSERT_NE(dec, nullptr);
 
     // RLE: fill 4 pixels with palette index 42, then EOB
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x04, 0x2A, // run of 4, index 42
         0x00, 0x01  // EOB
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 1, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 1, dst.Data(), stride));
 
     // Each pixel should be palette[42] = 0xFF2A2A2A in BGRA: (0x2A, 0x2A, 0x2A, 0xFF)
     for (int x = 0; x < 4; ++x)
@@ -111,7 +109,7 @@ TEST(Rle8FrameDecoder, EndOfLineAdvancesRow)
 
     // Fill row 0 with index 10, EOL, fill row 1 with index 20, EOB
     // Note: RLE8 bottom-up, so row 0 = bottom row in output
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x02, 0x0A,       // run of 2, index 10 (bottom row)
         0x00, 0x00,       // end-of-line
         0x02, 0x14,       // run of 2, index 20 (next row up)
@@ -119,9 +117,9 @@ TEST(Rle8FrameDecoder, EndOfLineAdvancesRow)
     };
 
     int stride = 2 * 4;
-    std::vector<uint8_t> dst(stride * 2, 0);
+    XBuffer<uint8_t> dst(stride * 2, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 2, 2, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 2, 2, dst.Data(), stride));
 
     // Row 0 (bottom): palette[10] = 0xFF0A0A0A
     EXPECT_EQ(dst[0], 0x0A);
@@ -145,15 +143,15 @@ TEST(Rle8FrameDecoder, AbsoluteRun)
 
     // Absolute run of 4 pixels: indices 5, 10, 15, 20
     // N=4 is even, so no pad byte needed
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x04, 0x05, 0x0A, 0x0F, 0x14, // absolute run
         0x00, 0x01                             // EOB
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 1, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 1, dst.Data(), stride));
 
     EXPECT_EQ(dst[0 * 4], 0x05); // palette[5] B component
     EXPECT_EQ(dst[1 * 4], 0x0A); // palette[10]
@@ -169,16 +167,16 @@ TEST(Rle8FrameDecoder, AbsoluteRunOddPadByte)
     ASSERT_NE(dec, nullptr);
 
     // Absolute run of 3 pixels (odd -> 1 pad byte after)
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x03, 0x05, 0x0A, 0x0F, 0x00, // absolute run (3 pixels + pad)
         0x01, 0x14,                            // run of 1, index 20 for 4th pixel
         0x00, 0x01                             // EOB
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride, 0);
+    XBuffer<uint8_t> dst(stride, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 1, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 1, dst.Data(), stride));
 
     EXPECT_EQ(dst[0 * 4], 0x05);
     EXPECT_EQ(dst[1 * 4], 0x0A);
@@ -198,16 +196,16 @@ TEST(Rle8FrameDecoder, DeltaEscape)
     ASSERT_NE(dec, nullptr);
 
     // Start at (0,0), delta to (2,1), then fill one pixel with index 99, then EOB
-    std::vector<uint8_t> rle = {
+    XBuffer<uint8_t> rle = {
         0x00, 0x02, 0x02, 0x01, // delta: dx=2, dy=1
         0x01, 0x63,             // run of 1, index 99
         0x00, 0x01              // EOB
     };
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride));
 
     // Pixel at (2, 1) should be palette[99] = 0xFF636363
     uint8_t *pixel = &dst[1 * stride + 2 * 4];
@@ -229,17 +227,17 @@ TEST(Rle8FrameDecoder, ResetClearsPrevious)
     ASSERT_NE(dec, nullptr);
 
     // Decode one frame
-    std::vector<uint8_t> rle = {0x00, 0x01};
+    XBuffer<uint8_t> rle = {0x00, 0x01};
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
-    dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride);
+    XBuffer<uint8_t> dst(stride * 4, 0);
+    dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride);
 
     dec->Reset();
     EXPECT_TRUE(dec->NeedsSequentialFrames());
 
     // After reset, decoding again should start from all-zeros
     std::fill(dst.begin(), dst.end(), 0xCC);
-    EXPECT_TRUE(dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride));
     EXPECT_EQ(dst[0], 0x00); // fresh zero-initialized previous frame
 }
 
@@ -254,8 +252,8 @@ TEST(Rle8FrameDecoder, NullDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(64, 0);
-    EXPECT_FALSE(dec->Decode(nullptr, 100, 4, 4, dst.data(), 16));
+    XBuffer<uint8_t> dst(64, 0);
+    EXPECT_FALSE(dec->Decode(nullptr, 100, 4, 4, dst.Data(), 16));
 }
 
 TEST(Rle8FrameDecoder, TruncatedDataReturnsFalse)
@@ -266,11 +264,11 @@ TEST(Rle8FrameDecoder, TruncatedDataReturnsFalse)
     ASSERT_NE(dec, nullptr);
 
     // Only 1 byte - can't even read a 2-byte code
-    std::vector<uint8_t> rle = {0x04};
+    XBuffer<uint8_t> rle = {0x04};
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(rle.data(), rle.size(), 4, 4, dst.data(), stride));
+    EXPECT_FALSE(dec->Decode(rle.Data(), rle.Size(), 4, 4, dst.Data(), stride));
 }
 
 TEST(Rle8FrameDecoder, InsufficientOutputStrideReturnsFalse)
@@ -280,7 +278,7 @@ TEST(Rle8FrameDecoder, InsufficientOutputStrideReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> rle = {0x02, 0x01, 0x00, 0x01};
-    std::vector<uint8_t> dst(7, 0); // width * 4 would be 8
-    EXPECT_FALSE(dec->Decode(rle.data(), rle.size(), 2, 1, dst.data(), 7));
+    XBuffer<uint8_t> rle = {0x02, 0x01, 0x00, 0x01};
+    XBuffer<uint8_t> dst(7, 0); // width * 4 would be 8
+    EXPECT_FALSE(dec->Decode(rle.Data(), rle.Size(), 2, 1, dst.Data(), 7));
 }

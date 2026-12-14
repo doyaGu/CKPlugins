@@ -12,15 +12,16 @@
 #ifndef TESTFRAMEWORK_H
 #define TESTFRAMEWORK_H
 
+#include "XBuffer.h"
+#include "XText.h"
+#include "XTextStream.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
-#include <vector>
+
 #include <functional>
 #include <algorithm>
-#include <sstream>
 #include <iomanip>
 
 // For file system operations - use minimal Windows headers to avoid conflicts
@@ -110,17 +111,14 @@ public:
         return crc ^ 0xFFFFFFFF;
     }
 
-    static std::string toHex(uint32_t crc) {
-        std::ostringstream oss;
+    static XText toHex(uint32_t crc) {
+        XTextStream oss;
         oss << std::hex << std::nouppercase << crc;
-        return oss.str();
+        return oss.Text();
     }
 
-    static uint32_t fromHex(const std::string& hex) {
-        uint32_t result = 0;
-        std::istringstream iss(hex);
-        iss >> std::hex >> result;
-        return result;
+    static uint32_t fromHex(const XText& hex) {
+        return static_cast<uint32_t>(strtoul(hex.CStr(), nullptr, 16));
     }
 };
 
@@ -134,9 +132,9 @@ enum class TestStatus {
 };
 
 struct TestResult {
-    std::string name;
+    XText name;
     TestStatus status;
-    std::string message;
+    XText message;
     double durationMs;
 
     TestResult() : status(TestStatus::Failed), durationMs(0) {}
@@ -149,12 +147,13 @@ struct TestResult {
 typedef std::function<void()> TestFunc;
 
 struct TestCase {
-    std::string name;
-    std::string suite;
+    XText name;
+    XText suite;
     TestFunc func;
     bool expectFailure;  // For negative tests
 
-    TestCase(const std::string& n, const std::string& s, TestFunc f, bool expectFail = false)
+    TestCase() : func(nullptr), expectFailure(false) {}
+    TestCase(const XText& n, const XText& s, TestFunc f, bool expectFail = false)
         : name(n), suite(s), func(f), expectFailure(expectFail) {}
 };
 
@@ -170,10 +169,10 @@ public:
     }
 
     void registerTest(const TestCase& tc) {
-        tests_.push_back(tc);
+        tests_.PushBack(tc);
     }
 
-    const std::vector<TestCase>& tests() const { return tests_; }
+    const XBuffer<TestCase>& tests() const { return tests_; }
 
     // Current test context for assertions
     TestResult* currentResult;
@@ -181,7 +180,7 @@ public:
 
 private:
     TestRegistry() : currentResult(nullptr), currentFailed(false) {}
-    std::vector<TestCase> tests_;
+    XBuffer<TestCase> tests_;
 };
 
 //=============================================================================
@@ -189,7 +188,7 @@ private:
 //=============================================================================
 
 struct TestRegistrar {
-    TestRegistrar(const std::string& name, const std::string& suite, TestFunc func, bool expectFail = false) {
+    TestRegistrar(const XText& name, const XText& suite, TestFunc func, bool expectFail = false) {
         TestRegistry::instance().registerTest(TestCase(name, suite, func, expectFail));
     }
 };
@@ -215,7 +214,7 @@ struct TestRegistrar {
 // Assertion Helpers
 //=============================================================================
 
-inline void failTest(const std::string& msg) {
+inline void failTest(const XText& msg) {
     TestRegistry& reg = TestRegistry::instance();
     reg.currentFailed = true;
     if (reg.currentResult) {
@@ -227,9 +226,9 @@ inline void failTest(const std::string& msg) {
 #define ASSERT_TRUE(cond) \
     do { \
         if (!(cond)) { \
-            std::ostringstream oss; \
+            XTextStream oss; \
             oss << "Assertion failed: " #cond " at " << __FILE__ << ":" << __LINE__; \
-            TestFramework::failTest(oss.str()); \
+            TestFramework::failTest(oss.Text()); \
             return; \
         } \
     } while(0)
@@ -241,10 +240,10 @@ inline void failTest(const std::string& msg) {
         auto e_ = (expected); \
         auto a_ = (actual); \
         if (e_ != a_) { \
-            std::ostringstream oss; \
+            XTextStream oss; \
             oss << "Assertion failed: expected " << e_ << " but got " << a_ \
                 << " at " << __FILE__ << ":" << __LINE__; \
-            TestFramework::failTest(oss.str()); \
+            TestFramework::failTest(oss.Text()); \
             return; \
         } \
     } while(0)
@@ -254,11 +253,11 @@ inline void failTest(const std::string& msg) {
         auto e_ = (expected); \
         auto a_ = (actual); \
         if (e_.d1 != a_.d1 || e_.d2 != a_.d2) { \
-            std::ostringstream oss; \
+            XTextStream oss; \
             oss << "GUID mismatch: expected {" << std::hex << e_.d1 << "," << e_.d2 \
                 << "} but got {" << a_.d1 << "," << a_.d2 << "}" \
                 << " at " << __FILE__ << ":" << __LINE__; \
-            TestFramework::failTest(oss.str()); \
+            TestFramework::failTest(oss.Text()); \
             return; \
         } \
     } while(0)
@@ -268,10 +267,10 @@ inline void failTest(const std::string& msg) {
         auto e_ = (expected); \
         auto a_ = (actual); \
         if (e_ == a_) { \
-            std::ostringstream oss; \
+            XTextStream oss; \
             oss << "Assertion failed: expected != " << e_ \
                 << " at " << __FILE__ << ":" << __LINE__; \
-            TestFramework::failTest(oss.str()); \
+            TestFramework::failTest(oss.Text()); \
             return; \
         } \
     } while(0)
@@ -280,11 +279,11 @@ inline void failTest(const std::string& msg) {
     do { \
         uint32_t actualCrc = TestFramework::CRC32::compute(data, size); \
         if (expectedCrc != actualCrc) { \
-            std::ostringstream oss; \
+            XTextStream oss; \
             oss << "CRC mismatch: expected " << std::hex << expectedCrc \
                 << " but got " << actualCrc \
                 << " at " << __FILE__ << ":" << __LINE__; \
-            TestFramework::failTest(oss.str()); \
+            TestFramework::failTest(oss.Text()); \
             return; \
         } \
     } while(0)
@@ -299,49 +298,49 @@ inline void failTest(const std::string& msg) {
 // File System Helpers
 //=============================================================================
 
-inline bool fileExists(const std::string& path) {
+inline bool fileExists(const XText& path) {
 #ifdef _WIN32
-    DWORD attrs = GetFileAttributesA(path.c_str());
+    DWORD attrs = GetFileAttributesA(path.CStr());
     return (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY));
 #else
     struct stat st;
-    return (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode));
+    return (stat(path.CStr(), &st) == 0 && S_ISREG(st.st_mode));
 #endif
 }
 
-inline bool directoryExists(const std::string& path) {
+inline bool directoryExists(const XText& path) {
 #ifdef _WIN32
-    DWORD attrs = GetFileAttributesA(path.c_str());
+    DWORD attrs = GetFileAttributesA(path.CStr());
     return (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY));
 #else
     struct stat st;
-    return (stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode));
+    return (stat(path.CStr(), &st) == 0 && S_ISDIR(st.st_mode));
 #endif
 }
 
-inline std::vector<std::string> listDirectory(const std::string& path) {
-    std::vector<std::string> result;
+inline XBuffer<XText> listDirectory(const XText& path) {
+    XBuffer<XText> result;
 #ifdef _WIN32
     WIN32_FIND_DATAA ffd;
-    std::string searchPath = path + "\\*";
-    HANDLE hFind = FindFirstFileA(searchPath.c_str(), &ffd);
+    XText searchPath = path + "\\*";
+    HANDLE hFind = FindFirstFileA(searchPath.CStr(), &ffd);
     if (hFind != INVALID_HANDLE_VALUE) {
         do {
-            std::string name = ffd.cFileName;
+            XText name = ffd.cFileName;
             if (name != "." && name != "..") {
-                result.push_back(name);
+                result.PushBack(name);
             }
         } while (FindNextFileA(hFind, &ffd));
         FindClose(hFind);
     }
 #else
-    DIR* dir = opendir(path.c_str());
+    DIR* dir = opendir(path.CStr());
     if (dir) {
         struct dirent* entry;
         while ((entry = readdir(dir)) != nullptr) {
-            std::string name = entry->d_name;
+            XText name = entry->d_name;
             if (name != "." && name != "..") {
-                result.push_back(name);
+                result.PushBack(name);
             }
         }
         closedir(dir);
@@ -351,19 +350,19 @@ inline std::vector<std::string> listDirectory(const std::string& path) {
     return result;
 }
 
-inline std::string getFileName(const std::string& path) {
-    size_t pos = path.find_last_of("/\\");
-    return (pos == std::string::npos) ? path : path.substr(pos + 1);
+inline XText getFileName(const XText& path) {
+    size_t pos = path.FindLastOf("/\\");
+    return (pos == XText::NPos) ? path : path.Substring(pos + 1);
 }
 
-inline std::string getExtension(const std::string& path) {
-    std::string fname = getFileName(path);
-    size_t pos = fname.rfind('.');
-    return (pos == std::string::npos) ? "" : fname.substr(pos);
+inline XText getExtension(const XText& path) {
+    XText fname = getFileName(path);
+    size_t pos = fname.FindLastOf('.');
+    return (pos == XText::NPos) ? "" : fname.Substring(pos);
 }
 
-inline std::string toLower(const std::string& s) {
-    std::string result = s;
+inline XText toLower(const XText& s) {
+    XText result = s;
     std::transform(result.begin(), result.end(), result.begin(), ::tolower);
     return result;
 }
@@ -375,30 +374,30 @@ inline std::string toLower(const std::string& s) {
 //=============================================================================
 
 struct ReferenceInfo {
-    std::string inputName;
+    XText inputName;
     uint32_t expectedCrc;
     bool valid;
 
     ReferenceInfo() : expectedCrc(0), valid(false) {}
 };
 
-inline ReferenceInfo parseReferenceFilename(const std::string& refFilename) {
+inline ReferenceInfo parseReferenceFilename(const XText& refFilename) {
     ReferenceInfo info;
 
     // Strip .png/.tiff extension
-    std::string name = refFilename;
+    XText name = refFilename;
     if (toLower(getExtension(name)) == ".png" || toLower(getExtension(name)) == ".tiff") {
-        size_t pos = name.rfind('.');
-        if (pos != std::string::npos) name = name.substr(0, pos);
+        size_t pos = name.FindLastOf('.');
+        if (pos != XText::NPos) name = name.Substring(0, pos);
     }
 
     // Now name is like "rgb24.bmp.25bba0a"
     // Find the last dot to extract CRC
-    size_t lastDot = name.rfind('.');
-    if (lastDot == std::string::npos) return info;
+    size_t lastDot = name.FindLastOf('.');
+    if (lastDot == XText::NPos) return info;
 
-    std::string crcStr = name.substr(lastDot + 1);
-    info.inputName = name.substr(0, lastDot);
+    XText crcStr = name.Substring(lastDot + 1);
+    info.inputName = name.Substring(0, lastDot);
     info.expectedCrc = CRC32::fromHex(crcStr);
     info.valid = true;
     return info;
@@ -408,9 +407,9 @@ inline ReferenceInfo parseReferenceFilename(const std::string& refFilename) {
 // Binary File I/O
 //=============================================================================
 
-inline std::vector<uint8_t> readBinaryFile(const std::string& path) {
-    std::vector<uint8_t> data;
-    FILE* f = fopen(path.c_str(), "rb");
+inline XBuffer<uint8_t> readBinaryFile(const XText& path) {
+    XBuffer<uint8_t> data;
+    FILE* f = fopen(path.CStr(), "rb");
     if (!f) return data;
 
     fseek(f, 0, SEEK_END);
@@ -418,16 +417,16 @@ inline std::vector<uint8_t> readBinaryFile(const std::string& path) {
     fseek(f, 0, SEEK_SET);
 
     if (size > 0) {
-        data.resize(static_cast<size_t>(size));
-        const size_t bytesRead = fread(data.data(), 1, data.size(), f);
-        if (bytesRead != data.size()) data.clear();
+        data.Resize(static_cast<size_t>(size));
+        const size_t bytesRead = fread(data.Data(), 1, data.Size(), f);
+        if (bytesRead != data.Size()) data.Clear();
     }
     fclose(f);
     return data;
 }
 
-inline bool writeBinaryFile(const std::string& path, const void* data, size_t size) {
-    FILE* f = fopen(path.c_str(), "wb");
+inline bool writeBinaryFile(const XText& path, const void* data, size_t size) {
+    FILE* f = fopen(path.CStr(), "wb");
     if (!f) return false;
     size_t written = fwrite(data, 1, size, f);
     fclose(f);
@@ -438,10 +437,10 @@ inline bool writeBinaryFile(const std::string& path, const void* data, size_t si
 // Path Helpers
 //=============================================================================
 
-inline std::string joinPath(const std::string& a, const std::string& b) {
-    if (a.empty()) return b;
-    if (b.empty()) return a;
-    char lastChar = a[a.size() - 1];
+inline XText joinPath(const XText& a, const XText& b) {
+    if (a.IsEmpty()) return b;
+    if (b.IsEmpty()) return a;
+    char lastChar = a[a.Size() - 1];
     if (lastChar == '/' || lastChar == '\\') {
         return a + b;
     }
@@ -458,52 +457,52 @@ inline std::string joinPath(const std::string& a, const std::string& b) {
 //=============================================================================
 
 // Check if a filename has a given extension (case-insensitive)
-inline bool hasExtension(const std::string& filename, const std::string& ext) {
-    std::string fileExt = getExtension(filename);
-    std::string extLower = toLower(fileExt);
-    std::string targetLower = toLower(ext);
+inline bool hasExtension(const XText& filename, const XText& ext) {
+    XText fileExt = getExtension(filename);
+    XText extLower = toLower(fileExt);
+    XText targetLower = toLower(ext);
     // Handle both ".bmp" and "bmp" forms
-    if (!targetLower.empty() && targetLower[0] != '.') {
+    if (!targetLower.IsEmpty() && targetLower[0] != '.') {
         targetLower = "." + targetLower;
     }
     return extLower == targetLower;
 }
 
 // Check if filename matches any of the given extensions
-inline bool hasAnyExtension(const std::string& filename, const std::vector<std::string>& exts) {
-    for (size_t i = 0; i < exts.size(); ++i) {
+inline bool hasAnyExtension(const XText& filename, const XBuffer<XText>& exts) {
+    for (size_t i = 0; i < exts.Size(); ++i) {
         if (hasExtension(filename, exts[i])) return true;
     }
     return false;
 }
 
 // Collect all files with given extension(s) from a directory
-inline std::vector<std::string> collectFilesWithExtension(const std::string& dir, const std::string& ext) {
-    std::vector<std::string> result;
+inline XBuffer<XText> collectFilesWithExtension(const XText& dir, const XText& ext) {
+    XBuffer<XText> result;
     if (!directoryExists(dir)) return result;
     
-    std::vector<std::string> entries = listDirectory(dir);
-    for (size_t i = 0; i < entries.size(); ++i) {
-        const std::string& entry = entries[i];
-        std::string fullPath = joinPath(dir, entry);
+    XBuffer<XText> entries = listDirectory(dir);
+    for (size_t i = 0; i < entries.Size(); ++i) {
+        const XText& entry = entries[i];
+        XText fullPath = joinPath(dir, entry);
         if (fileExists(fullPath) && hasExtension(entry, ext)) {
-            result.push_back(entry);
+            result.PushBack(entry);
         }
     }
     return result;
 }
 
 // Collect all files with any of the given extensions
-inline std::vector<std::string> collectFilesWithExtensions(const std::string& dir, const std::vector<std::string>& exts) {
-    std::vector<std::string> result;
+inline XBuffer<XText> collectFilesWithExtensions(const XText& dir, const XBuffer<XText>& exts) {
+    XBuffer<XText> result;
     if (!directoryExists(dir)) return result;
     
-    std::vector<std::string> entries = listDirectory(dir);
-    for (size_t i = 0; i < entries.size(); ++i) {
-        const std::string& entry = entries[i];
-        std::string fullPath = joinPath(dir, entry);
+    XBuffer<XText> entries = listDirectory(dir);
+    for (size_t i = 0; i < entries.Size(); ++i) {
+        const XText& entry = entries[i];
+        XText fullPath = joinPath(dir, entry);
         if (fileExists(fullPath) && hasAnyExtension(entry, exts)) {
-            result.push_back(entry);
+            result.PushBack(entry);
         }
     }
     return result;
@@ -514,38 +513,38 @@ struct CorpusTestStats {
     int total;
     int passed;
     int failed;
-    std::vector<std::string> failures;
+    XBuffer<XText> failures;
     
     CorpusTestStats() : total(0), passed(0), failed(0) {}
     
     void recordPass() { ++total; ++passed; }
-    void recordFail(const std::string& filename, const std::string& reason) {
+    void recordFail(const XText& filename, const XText& reason) {
         ++total; ++failed;
-        failures.push_back(filename + ": " + reason);
+        failures.PushBack(filename + ": " + reason);
     }
     
     bool allPassed() const { return total > 0 && failed == 0 && passed == total; }
     
-    std::string summary() const {
-        std::ostringstream oss;
+    XText summary() const {
+        XTextStream oss;
         oss << "Corpus: " << passed << "/" << total << " passed";
         if (failed > 0) oss << ", " << failed << " FAILED";
-        return oss.str();
+        return oss.Text();
     }
 };
 
 // Callback type for corpus iteration
-typedef std::function<bool(const std::string& filepath, const std::string& filename)> CorpusTestFunc;
+typedef std::function<bool(const XText& filepath, const XText& filename)> CorpusTestFunc;
 
 // Iterate over all files in directory with given extension, calling testFunc for each
 // Returns corpus stats; testFunc should return true on success, false on failure
-inline CorpusTestStats runCorpusTests(const std::string& dir, const std::string& ext, CorpusTestFunc testFunc) {
+inline CorpusTestStats runCorpusTests(const XText& dir, const XText& ext, CorpusTestFunc testFunc) {
     CorpusTestStats stats;
-    std::vector<std::string> files = collectFilesWithExtension(dir, ext);
+    XBuffer<XText> files = collectFilesWithExtension(dir, ext);
     
-    for (size_t i = 0; i < files.size(); ++i) {
-        const std::string& filename = files[i];
-        std::string filepath = joinPath(dir, filename);
+    for (size_t i = 0; i < files.Size(); ++i) {
+        const XText& filename = files[i];
+        XText filepath = joinPath(dir, filename);
         
         try {
             if (testFunc(filepath, filename)) {
@@ -554,7 +553,7 @@ inline CorpusTestStats runCorpusTests(const std::string& dir, const std::string&
                 stats.recordFail(filename, "test returned false");
             }
         } catch (const std::exception& e) {
-            stats.recordFail(filename, std::string("exception: ") + e.what());
+            stats.recordFail(filename, XText("exception: ") + e.what());
         } catch (...) {
             stats.recordFail(filename, "unknown exception");
         }
@@ -598,6 +597,6 @@ extern const char* g_TestOutputDir;
 
 // Get CKImageReader-specific reference CRC for a test image
 // key format: "bmp/<filename>" or "tga/encoding/<filename>" etc.
-extern bool getReferenceCrc(const std::string& key, uint32_t& outCrc);
+extern bool getReferenceCrc(const XText& key, uint32_t& outCrc);
 
 #endif // TESTFRAMEWORK_H

@@ -3,12 +3,10 @@
 // (Microsoft Video 1 / CRAM, 16bpp).
 // ===========================================================================
 
+#include "XBuffer.h"
 #include <gtest/gtest.h>
-
 #include "FrameDecoder.h"
 #include "TestUtils.h"
-
-#include <vector>
 #include <cstdint>
 #include <cstring>
 
@@ -37,10 +35,10 @@ uint8_t Exp5to8(uint8_t v)
 }
 
 // Encode a 16LE value to bytes.
-void PushU16LE(std::vector<uint8_t> &buf, uint16_t v)
+void PushU16LE(XBuffer<uint8_t> &buf, uint16_t v)
 {
-    buf.push_back(static_cast<uint8_t>(v & 0xFF));
-    buf.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    buf.PushBack(static_cast<uint8_t>(v & 0xFF));
+    buf.PushBack(static_cast<uint8_t>((v >> 8) & 0xFF));
 }
 
 } // namespace
@@ -55,11 +53,11 @@ TEST(Msvideo1Decoder, WidthNotMultipleOf4ReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(64, 0);
+    XBuffer<uint8_t> src(64, 0);
     int stride = 5 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 5, 4, dst.data(), stride));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 5, 4, dst.Data(), stride));
 }
 
 TEST(Msvideo1Decoder, HeightNotMultipleOf4ReturnsFalse)
@@ -68,11 +66,11 @@ TEST(Msvideo1Decoder, HeightNotMultipleOf4ReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(64, 0);
+    XBuffer<uint8_t> src(64, 0);
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 5, 0);
+    XBuffer<uint8_t> dst(stride * 5, 0);
 
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 4, 5, dst.data(), stride));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 4, 5, dst.Data(), stride));
 }
 
 // ===========================================================================
@@ -99,13 +97,13 @@ TEST(Msvideo1Decoder, OneColorBlock)
     // byteA = 0xE0, byteB = 0x83. byteB >= 0x80, and (0x83 & 0xFC) != 0x84.
     uint16_t colorWord = PackRgb555(0, 31, 0) | 0x8000u;
 
-    std::vector<uint8_t> src;
+    XBuffer<uint8_t> src;
     PushU16LE(src, colorWord);
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), stride));
 
     uint8_t expectedG = Exp5to8(31);
 
@@ -147,15 +145,15 @@ TEST(Msvideo1Decoder, TwoColorBlock)
     // Rows 0,1 -> red; rows 2,3 -> blue
     uint16_t flags = 0x00FF;
 
-    std::vector<uint8_t> src;
+    XBuffer<uint8_t> src;
     PushU16LE(src, flags);
     PushU16LE(src, c0);
     PushU16LE(src, c1);
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), stride));
 
     uint8_t expRedR = Exp5to8(31);
     uint8_t expBlueB = Exp5to8(31);
@@ -199,15 +197,15 @@ TEST(Msvideo1Decoder, TwoColorBlockCheckerboard)
     // bit=1 -> color0 (white), bit=0 -> color1 (black)
     uint16_t flags = 0x5555;
 
-    std::vector<uint8_t> src;
+    XBuffer<uint8_t> src;
     PushU16LE(src, flags);
     PushU16LE(src, c0);
     PushU16LE(src, c1);
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_TRUE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), stride));
+    EXPECT_TRUE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), stride));
 
     // Verify alternating pixels
     uint8_t whiteR = Exp5to8(31);
@@ -234,21 +232,21 @@ TEST(Msvideo1Decoder, SkipCodePreservesPreviousFrame)
     ASSERT_NE(dec, nullptr);
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
     // Frame 1: one-color green
     uint16_t greenWord = PackRgb555(0, 31, 0) | 0x8000u;
-    std::vector<uint8_t> frame1;
+    XBuffer<uint8_t> frame1;
     PushU16LE(frame1, greenWord);
 
-    ASSERT_TRUE(dec->Decode(frame1.data(), frame1.size(), 4, 4, dst.data(), stride));
+    ASSERT_TRUE(dec->Decode(frame1.Data(), frame1.Size(), 4, 4, dst.Data(), stride));
 
     // Frame 2: skip code. Skip-code format: byteA=count_lo, byteB in [0x84..0x87].
     // count = ((byteB - 0x84) << 8) + byteA. Skip code skips `count` blocks.
     // For 1 block: count=1 -> byteA=1, byteB=0x84.
-    std::vector<uint8_t> frame2 = {0x01, 0x84};
+    XBuffer<uint8_t> frame2 = {0x01, 0x84};
 
-    ASSERT_TRUE(dec->Decode(frame2.data(), frame2.size(), 4, 4, dst.data(), stride));
+    ASSERT_TRUE(dec->Decode(frame2.Data(), frame2.Size(), 4, 4, dst.Data(), stride));
 
     uint8_t expectedG = Exp5to8(31);
 
@@ -275,20 +273,20 @@ TEST(Msvideo1Decoder, ResetClearsState)
     ASSERT_NE(dec, nullptr);
 
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
     // Frame 1: one-color red
     uint16_t redWord = PackRgb555(31, 0, 0) | 0x8000u;
-    std::vector<uint8_t> frame1;
+    XBuffer<uint8_t> frame1;
     PushU16LE(frame1, redWord);
-    ASSERT_TRUE(dec->Decode(frame1.data(), frame1.size(), 4, 4, dst.data(), stride));
+    ASSERT_TRUE(dec->Decode(frame1.Data(), frame1.Size(), 4, 4, dst.Data(), stride));
 
     dec->Reset();
 
     // After reset, skip code should give zeros (no previous frame)
-    std::vector<uint8_t> skipFrame = {0x01, 0x84};
+    XBuffer<uint8_t> skipFrame = {0x01, 0x84};
     std::fill(dst.begin(), dst.end(), 0xCC);
-    ASSERT_TRUE(dec->Decode(skipFrame.data(), skipFrame.size(), 4, 4, dst.data(), stride));
+    ASSERT_TRUE(dec->Decode(skipFrame.Data(), skipFrame.Size(), 4, 4, dst.Data(), stride));
 
     // After reset, previous frame is all zeros -> pixels should be zero
     EXPECT_EQ(dst[0], 0x00);
@@ -306,8 +304,8 @@ TEST(Msvideo1Decoder, NullDataReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> dst(64, 0);
-    EXPECT_FALSE(dec->Decode(nullptr, 100, 4, 4, dst.data(), 16));
+    XBuffer<uint8_t> dst(64, 0);
+    EXPECT_FALSE(dec->Decode(nullptr, 100, 4, 4, dst.Data(), 16));
 }
 
 TEST(Msvideo1Decoder, ZeroDimensionsReturnsFalse)
@@ -316,10 +314,10 @@ TEST(Msvideo1Decoder, ZeroDimensionsReturnsFalse)
     auto dec = CreateFrameDecoder(info);
     ASSERT_NE(dec, nullptr);
 
-    std::vector<uint8_t> src(64, 0);
-    std::vector<uint8_t> dst(64, 0);
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 0, 4, dst.data(), 16));
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 4, 0, dst.data(), 16));
+    XBuffer<uint8_t> src(64, 0);
+    XBuffer<uint8_t> dst(64, 0);
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 0, 4, dst.Data(), 16));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 4, 0, dst.Data(), 16));
 }
 
 TEST(Msvideo1Decoder, TruncatedDataReturnsFalse)
@@ -329,9 +327,9 @@ TEST(Msvideo1Decoder, TruncatedDataReturnsFalse)
     ASSERT_NE(dec, nullptr);
 
     // Only 1 byte - can't read the 2-byte block header
-    std::vector<uint8_t> src = {0x00};
+    XBuffer<uint8_t> src = {0x00};
     int stride = 4 * 4;
-    std::vector<uint8_t> dst(stride * 4, 0);
+    XBuffer<uint8_t> dst(stride * 4, 0);
 
-    EXPECT_FALSE(dec->Decode(src.data(), src.size(), 4, 4, dst.data(), stride));
+    EXPECT_FALSE(dec->Decode(src.Data(), src.Size(), 4, 4, dst.Data(), stride));
 }

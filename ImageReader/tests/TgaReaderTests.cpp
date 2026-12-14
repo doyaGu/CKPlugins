@@ -11,6 +11,9 @@
  * - Save/load round-trips with optional RLE
  */
 
+#include "XBuffer.h"
+#include "XText.h"
+#include "XTextStream.h"
 #include "TestFramework.h"
 #include "TgaReader.h"
 #include <cstring>
@@ -33,12 +36,12 @@ struct TgaTestResult {
     TgaTestResult() : errorCode(-1), crc(0), width(0), height(0), bytesPerLine(0), hasAlpha(false) {}
 };
 
-static TgaTestResult readTgaFile(const std::string& path) {
+static TgaTestResult readTgaFile(const XText& path) {
     TgaTestResult result;
     TgaReader reader;
     CKBitmapProperties* props = nullptr;
 
-    result.errorCode = reader.ReadFile(const_cast<char*>(path.c_str()), &props);
+    result.errorCode = reader.ReadFile(const_cast<char*>(path.CStr()), &props);
 
     if (result.errorCode == 0 && props) {
         result.width = props->m_Format.Width;
@@ -81,26 +84,26 @@ static TgaTestResult readTgaMemory(const void* data, int size) {
     return result;
 }
 
-static std::string getTgaTestImagePath(const std::string& subdir, const std::string& filename) {
+static XText getTgaTestImagePath(const XText& subdir, const XText& filename) {
     return joinPath(joinPath(joinPath(g_TestImagesDir, "tga"), subdir), filename);
 }
 
-static std::string getTgaReferencePath(const std::string& subdir, const std::string& filename) {
+static XText getTgaReferencePath(const XText& subdir, const XText& filename) {
     return joinPath(joinPath(joinPath(g_TestReferenceDir, "tga"), subdir), filename);
 }
 
-static bool findTgaExpectedCrc(const std::string& subdir, const std::string& inputName, uint32_t& outCrc) {
+static bool findTgaExpectedCrc(const XText& subdir, const XText& inputName, uint32_t& outCrc) {
     // First, try CKImageReader-specific CRCs (preferred)
-    std::string key = "tga/" + subdir + "/" + inputName;
+    XText key = "tga/" + subdir + "/" + inputName;
     if (getReferenceCrc(key, outCrc)) {
         return true;
     }
 
     // Fall back to external reference files
-    std::string refDir = joinPath(joinPath(g_TestReferenceDir, "tga"), subdir);
-    std::vector<std::string> files = listDirectory(refDir);
+    XText refDir = joinPath(joinPath(g_TestReferenceDir, "tga"), subdir);
+    XBuffer<XText> files = listDirectory(refDir);
 
-    for (size_t i = 0; i < files.size(); ++i) {
+    for (size_t i = 0; i < files.Size(); ++i) {
         ReferenceInfo info = parseReferenceFilename(files[i]);
         if (info.valid && info.inputName == inputName) {
             outCrc = info.expectedCrc;
@@ -115,7 +118,7 @@ static bool findTgaExpectedCrc(const std::string& subdir, const std::string& inp
 //=============================================================================
 
 TEST(TgaReader, Uncompressed_BlackWhite_8bit) {
-    std::string path = getTgaTestImagePath("testsuite", "ubw8.tga");
+    XText path = getTgaTestImagePath("testsuite", "ubw8.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -130,7 +133,7 @@ TEST(TgaReader, Uncompressed_BlackWhite_8bit) {
 }
 
 TEST(TgaReader, Compressed_BlackWhite_8bit) {
-    std::string path = getTgaTestImagePath("testsuite", "cbw8.tga");
+    XText path = getTgaTestImagePath("testsuite", "cbw8.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -143,7 +146,7 @@ TEST(TgaReader, Compressed_BlackWhite_8bit) {
 }
 
 TEST(TgaReader, Uncompressed_ColorMap_8bit) {
-    std::string path = getTgaTestImagePath("testsuite", "ucm8.tga");
+    XText path = getTgaTestImagePath("testsuite", "ucm8.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -152,7 +155,7 @@ TEST(TgaReader, Uncompressed_ColorMap_8bit) {
 }
 
 TEST(TgaReader, Compressed_ColorMap_8bit) {
-    std::string path = getTgaTestImagePath("testsuite", "ccm8.tga");
+    XText path = getTgaTestImagePath("testsuite", "ccm8.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -160,7 +163,7 @@ TEST(TgaReader, Compressed_ColorMap_8bit) {
 }
 
 TEST(TgaReader, Uncompressed_TrueColor_16bit) {
-    std::string path = getTgaTestImagePath("testsuite", "utc16.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc16.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -168,7 +171,7 @@ TEST(TgaReader, Uncompressed_TrueColor_16bit) {
 }
 
 TEST(TgaReader, Uncompressed_TrueColor_24bit) {
-    std::string path = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -181,7 +184,7 @@ TEST(TgaReader, Uncompressed_TrueColor_24bit) {
 }
 
 TEST(TgaReader, Compressed_TrueColor_24bit) {
-    std::string path = getTgaTestImagePath("testsuite", "ctc24.tga");
+    XText path = getTgaTestImagePath("testsuite", "ctc24.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -194,7 +197,7 @@ TEST(TgaReader, Compressed_TrueColor_24bit) {
 }
 
 TEST(TgaReader, Uncompressed_TrueColor_32bit) {
-    std::string path = getTgaTestImagePath("testsuite", "utc32.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc32.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -212,7 +215,7 @@ TEST(TgaReader, Uncompressed_TrueColor_32bit) {
 //=============================================================================
 
 TEST(TgaReader, Origin_BottomLeft) {
-    std::string path = getTgaTestImagePath("testsuite", "bottom_left.tga");
+    XText path = getTgaTestImagePath("testsuite", "bottom_left.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -225,7 +228,7 @@ TEST(TgaReader, Origin_BottomLeft) {
 }
 
 TEST(TgaReader, Origin_BottomRight) {
-    std::string path = getTgaTestImagePath("testsuite", "bottom_right.tga");
+    XText path = getTgaTestImagePath("testsuite", "bottom_right.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -238,7 +241,7 @@ TEST(TgaReader, Origin_BottomRight) {
 }
 
 TEST(TgaReader, Origin_TopLeft) {
-    std::string path = getTgaTestImagePath("testsuite", "top_left.tga");
+    XText path = getTgaTestImagePath("testsuite", "top_left.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -251,7 +254,7 @@ TEST(TgaReader, Origin_TopLeft) {
 }
 
 TEST(TgaReader, Origin_TopRight) {
-    std::string path = getTgaTestImagePath("testsuite", "top_right.tga");
+    XText path = getTgaTestImagePath("testsuite", "top_right.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -268,7 +271,7 @@ TEST(TgaReader, Origin_TopRight) {
 //=============================================================================
 
 TEST(TgaReader, B5_WithAttrib) {
-    std::string path = getTgaTestImagePath("testsuite", "b5-attrib.tga");
+    XText path = getTgaTestImagePath("testsuite", "b5-attrib.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -281,7 +284,7 @@ TEST(TgaReader, B5_WithAttrib) {
 }
 
 TEST(TgaReader, B5_NoAttrib) {
-    std::string path = getTgaTestImagePath("testsuite", "b5-noattrib.tga");
+    XText path = getTgaTestImagePath("testsuite", "b5-noattrib.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -294,7 +297,7 @@ TEST(TgaReader, B5_NoAttrib) {
 }
 
 TEST(TgaReader, B5_ColorMap) {
-    std::string path = getTgaTestImagePath("testsuite", "b5-cmap.tga");
+    XText path = getTgaTestImagePath("testsuite", "b5-cmap.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -307,7 +310,7 @@ TEST(TgaReader, B5_ColorMap) {
 }
 
 TEST(TgaReader, B5_UnusedColorMap) {
-    std::string path = getTgaTestImagePath("testsuite", "b5-unused-cmap.tga");
+    XText path = getTgaTestImagePath("testsuite", "b5-unused-cmap.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -324,7 +327,7 @@ TEST(TgaReader, B5_UnusedColorMap) {
 //=============================================================================
 
 TEST(TgaReader, ColorMap_Offset) {
-    std::string path = getTgaTestImagePath("testsuite", "cmap_offset.tga");
+    XText path = getTgaTestImagePath("testsuite", "cmap_offset.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -341,7 +344,7 @@ TEST(TgaReader, ColorMap_Offset) {
 //=============================================================================
 
 TEST(TgaReader, Encoding_BlackWhite) {
-    std::string path = getTgaTestImagePath("encoding", "black_white.tga");
+    XText path = getTgaTestImagePath("encoding", "black_white.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
     TgaTestResult result = readTgaFile(path);
@@ -353,13 +356,13 @@ TEST(TgaReader, Encoding_BlackWhite) {
 //=============================================================================
 
 TEST(TgaReader, ReadMemory_TrueColor24) {
-    std::string path = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
-    std::vector<uint8_t> data = readBinaryFile(path);
-    ASSERT_TRUE(!data.empty());
+    XBuffer<uint8_t> data = readBinaryFile(path);
+    ASSERT_TRUE(!data.IsEmpty());
 
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
 
     uint32_t expectedCrc;
@@ -369,13 +372,13 @@ TEST(TgaReader, ReadMemory_TrueColor24) {
 }
 
 TEST(TgaReader, ReadMemory_TrueColor32) {
-    std::string path = getTgaTestImagePath("testsuite", "utc32.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc32.tga");
     if (!fileExists(path)) FAIL_TEST("Test image not found");
 
-    std::vector<uint8_t> data = readBinaryFile(path);
-    ASSERT_TRUE(!data.empty());
+    XBuffer<uint8_t> data = readBinaryFile(path);
+    ASSERT_TRUE(!data.IsEmpty());
 
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_TRUE(result.hasAlpha);
 }
@@ -385,13 +388,13 @@ TEST(TgaReader, ReadMemory_TrueColor32) {
 //=============================================================================
 
 TEST(TgaReader, SaveLoad_24bit_NoRLE) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     // Read original
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -403,9 +406,9 @@ TEST(TgaReader, SaveLoad_24bit_NoRLE) {
     tgaProps->m_BitDepth = 24;
     tgaProps->m_UseRLE = 0;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga24.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga24.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     ImageReader::FreeBitmapData(props1);
@@ -413,7 +416,7 @@ TEST(TgaReader, SaveLoad_24bit_NoRLE) {
     // Read back
     TgaReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -426,12 +429,12 @@ TEST(TgaReader, SaveLoad_24bit_NoRLE) {
 }
 
 TEST(TgaReader, SaveLoad_24bit_RLE) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -443,9 +446,9 @@ TEST(TgaReader, SaveLoad_24bit_RLE) {
     tgaProps->m_BitDepth = 24;
     tgaProps->m_UseRLE = 1;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga24_rle.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga24_rle.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     ImageReader::FreeBitmapData(props1);
@@ -453,7 +456,7 @@ TEST(TgaReader, SaveLoad_24bit_RLE) {
     // Read back
     TgaReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -466,12 +469,12 @@ TEST(TgaReader, SaveLoad_24bit_RLE) {
 }
 
 TEST(TgaReader, SaveLoad_32bit_NoRLE) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc32.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc32.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -483,9 +486,9 @@ TEST(TgaReader, SaveLoad_32bit_NoRLE) {
     tgaProps->m_BitDepth = 32;
     tgaProps->m_UseRLE = 0;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga32.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga32.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     ImageReader::FreeBitmapData(props1);
@@ -493,7 +496,7 @@ TEST(TgaReader, SaveLoad_32bit_NoRLE) {
     // Read back
     TgaReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -506,12 +509,12 @@ TEST(TgaReader, SaveLoad_32bit_NoRLE) {
 }
 
 TEST(TgaReader, SaveLoad_32bit_RLE) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc32.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc32.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -523,9 +526,9 @@ TEST(TgaReader, SaveLoad_32bit_RLE) {
     tgaProps->m_BitDepth = 32;
     tgaProps->m_UseRLE = 1;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga32_rle.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga32_rle.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);  // SaveFile returns file size on success
 
     ImageReader::FreeBitmapData(props1);
@@ -533,7 +536,7 @@ TEST(TgaReader, SaveLoad_32bit_RLE) {
     // Read back
     TgaReader reader3;
     CKBitmapProperties* props3 = nullptr;
-    err = reader3.ReadFile(const_cast<char*>(outputPath.c_str()), &props3);
+    err = reader3.ReadFile(const_cast<char*>(outputPath.CStr()), &props3);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props3 != nullptr);
 
@@ -546,12 +549,12 @@ TEST(TgaReader, SaveLoad_32bit_RLE) {
 }
 
 TEST(TgaReader, SaveLoad_16bit_Writes16BitTga) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
     int origWidth = props1->m_Format.Width;
@@ -561,15 +564,15 @@ TEST(TgaReader, SaveLoad_16bit_Writes16BitTga) {
     tgaProps->m_BitDepth = 16;
     tgaProps->m_UseRLE = 0;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga16.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga16.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);
 
     ImageReader::FreeBitmapData(props1);
 
-    std::vector<uint8_t> data = readBinaryFile(outputPath);
-    ASSERT_TRUE(data.size() >= 18);
+    XBuffer<uint8_t> data = readBinaryFile(outputPath);
+    ASSERT_TRUE(data.Size() >= 18);
     ASSERT_EQ(2, static_cast<int>(data[2]));
     ASSERT_EQ(16, static_cast<int>(data[16]));
 
@@ -580,12 +583,12 @@ TEST(TgaReader, SaveLoad_16bit_Writes16BitTga) {
 }
 
 TEST(TgaReader, SaveLoad_Greyscale_WritesGreyscaleTga) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
     int origWidth = props1->m_Format.Width;
@@ -595,15 +598,15 @@ TEST(TgaReader, SaveLoad_Greyscale_WritesGreyscaleTga) {
     tgaProps->m_BitDepth = 64;
     tgaProps->m_UseRLE = 0;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga_greyscale.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga_greyscale.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);
 
     ImageReader::FreeBitmapData(props1);
 
-    std::vector<uint8_t> data = readBinaryFile(outputPath);
-    ASSERT_TRUE(data.size() >= 18);
+    XBuffer<uint8_t> data = readBinaryFile(outputPath);
+    ASSERT_TRUE(data.Size() >= 18);
     ASSERT_EQ(3, static_cast<int>(data[2]));
     ASSERT_EQ(8, static_cast<int>(data[16]));
 
@@ -614,12 +617,12 @@ TEST(TgaReader, SaveLoad_Greyscale_WritesGreyscaleTga) {
 }
 
 TEST(TgaReader, SaveLoad_16bit_RLE_Writes16BitTga) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -627,15 +630,15 @@ TEST(TgaReader, SaveLoad_16bit_RLE_Writes16BitTga) {
     tgaProps->m_BitDepth = 16;
     tgaProps->m_UseRLE = 1;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga16_rle.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga16_rle.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);
 
     ImageReader::FreeBitmapData(props1);
 
-    std::vector<uint8_t> data = readBinaryFile(outputPath);
-    ASSERT_TRUE(data.size() >= 18);
+    XBuffer<uint8_t> data = readBinaryFile(outputPath);
+    ASSERT_TRUE(data.Size() >= 18);
     ASSERT_EQ(10, static_cast<int>(data[2]));
     ASSERT_EQ(16, static_cast<int>(data[16]));
 
@@ -644,12 +647,12 @@ TEST(TgaReader, SaveLoad_16bit_RLE_Writes16BitTga) {
 }
 
 TEST(TgaReader, SaveLoad_Greyscale_RLE_WritesGreyscaleTga) {
-    std::string inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText inputPath = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(inputPath)) FAIL_TEST("Test image not found");
 
     TgaReader reader1;
     CKBitmapProperties* props1 = nullptr;
-    int err = reader1.ReadFile(const_cast<char*>(inputPath.c_str()), &props1);
+    int err = reader1.ReadFile(const_cast<char*>(inputPath.CStr()), &props1);
     ASSERT_EQ(0, err);
     ASSERT_TRUE(props1 != nullptr);
 
@@ -657,15 +660,15 @@ TEST(TgaReader, SaveLoad_Greyscale_RLE_WritesGreyscaleTga) {
     tgaProps->m_BitDepth = 64;
     tgaProps->m_UseRLE = 1;
 
-    std::string outputPath = joinPath(g_TestOutputDir, "roundtrip_tga_greyscale_rle.tga");
+    XText outputPath = joinPath(g_TestOutputDir, "roundtrip_tga_greyscale_rle.tga");
     TgaReader reader2;
-    err = reader2.SaveFile(const_cast<char*>(outputPath.c_str()), props1);
+    err = reader2.SaveFile(const_cast<char*>(outputPath.CStr()), props1);
     ASSERT_TRUE(err > 0);
 
     ImageReader::FreeBitmapData(props1);
 
-    std::vector<uint8_t> data = readBinaryFile(outputPath);
-    ASSERT_TRUE(data.size() >= 18);
+    XBuffer<uint8_t> data = readBinaryFile(outputPath);
+    ASSERT_TRUE(data.Size() >= 18);
     ASSERT_EQ(11, static_cast<int>(data[2]));
     ASSERT_EQ(8, static_cast<int>(data[16]));
 
@@ -786,150 +789,150 @@ TEST(TgaReader, IsAlphaSaved_32bit) {
 // Additional Generated TGA Tests
 //=============================================================================
 
-static std::vector<uint8_t> generateTgaUncompressed24(int width, int height, uint8_t origin = 0x20) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTgaUncompressed24(int width, int height, uint8_t origin = 0x20) {
+    XBuffer<uint8_t> data;
     
     // TGA header - 18 bytes
-    data.push_back(0);       // ID length
-    data.push_back(0);       // Colormap type (none)
-    data.push_back(2);       // Image type (uncompressed true-color)
+    data.PushBack(0);       // ID length
+    data.PushBack(0);       // Colormap type (none)
+    data.PushBack(2);       // Image type (uncompressed true-color)
     // Colormap spec - 5 bytes
-    data.push_back(0); data.push_back(0);  // First entry index
-    data.push_back(0); data.push_back(0);  // Colormap length
-    data.push_back(0);       // Colormap entry size
+    data.PushBack(0); data.PushBack(0);  // First entry index
+    data.PushBack(0); data.PushBack(0);  // Colormap length
+    data.PushBack(0);       // Colormap entry size
     // Image spec - 10 bytes
-    data.push_back(0); data.push_back(0);  // X origin
-    data.push_back(0); data.push_back(0);  // Y origin
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(24);      // Pixel depth
-    data.push_back(origin);  // Image descriptor (origin)
+    data.PushBack(0); data.PushBack(0);  // X origin
+    data.PushBack(0); data.PushBack(0);  // Y origin
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(24);      // Pixel depth
+    data.PushBack(origin);  // Image descriptor (origin)
     
     // Pixel data
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y) % 256)); // B
-            data.push_back(static_cast<uint8_t>((x * 2) % 256)); // G
-            data.push_back(static_cast<uint8_t>((y * 2) % 256)); // R
+            data.PushBack(static_cast<uint8_t>((x + y) % 256)); // B
+            data.PushBack(static_cast<uint8_t>((x * 2) % 256)); // G
+            data.PushBack(static_cast<uint8_t>((y * 2) % 256)); // R
         }
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateTgaUncompressed32(int width, int height, uint8_t origin = 0x28) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTgaUncompressed32(int width, int height, uint8_t origin = 0x28) {
+    XBuffer<uint8_t> data;
     
-    data.push_back(0);       // ID length
-    data.push_back(0);       // Colormap type
-    data.push_back(2);       // Image type
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(32);      // Pixel depth
-    data.push_back(origin);  // Image descriptor
+    data.PushBack(0);       // ID length
+    data.PushBack(0);       // Colormap type
+    data.PushBack(2);       // Image type
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(32);      // Pixel depth
+    data.PushBack(origin);  // Image descriptor
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y) % 256));
-            data.push_back(static_cast<uint8_t>((x * 2) % 256));
-            data.push_back(static_cast<uint8_t>((y * 2) % 256));
-            data.push_back(static_cast<uint8_t>(255 - (x * y) % 256)); // A
+            data.PushBack(static_cast<uint8_t>((x + y) % 256));
+            data.PushBack(static_cast<uint8_t>((x * 2) % 256));
+            data.PushBack(static_cast<uint8_t>((y * 2) % 256));
+            data.PushBack(static_cast<uint8_t>(255 - (x * y) % 256)); // A
         }
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateTgaGrayscale(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTgaGrayscale(int width, int height) {
+    XBuffer<uint8_t> data;
     
-    data.push_back(0);       // ID length
-    data.push_back(0);       // Colormap type
-    data.push_back(3);       // Image type (uncompressed grayscale)
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(8);       // Pixel depth
-    data.push_back(0x20);    // Top-left origin
+    data.PushBack(0);       // ID length
+    data.PushBack(0);       // Colormap type
+    data.PushBack(3);       // Image type (uncompressed grayscale)
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(8);       // Pixel depth
+    data.PushBack(0x20);    // Top-left origin
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y * 3) % 256));
+            data.PushBack(static_cast<uint8_t>((x + y * 3) % 256));
         }
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateTgaColormapped(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTgaColormapped(int width, int height) {
+    XBuffer<uint8_t> data;
     
-    data.push_back(0);       // ID length
-    data.push_back(1);       // Colormap type (has colormap)
-    data.push_back(1);       // Image type (uncompressed colormapped)
+    data.PushBack(0);       // ID length
+    data.PushBack(1);       // Colormap type (has colormap)
+    data.PushBack(1);       // Image type (uncompressed colormapped)
     // Colormap spec
-    data.push_back(0); data.push_back(0);  // First entry index
-    data.push_back(0); data.push_back(1);  // Colormap length = 256
-    data.push_back(24);      // Colormap entry size
+    data.PushBack(0); data.PushBack(0);  // First entry index
+    data.PushBack(0); data.PushBack(1);  // Colormap length = 256
+    data.PushBack(24);      // Colormap entry size
     // Image spec
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(8);       // Pixel depth (index)
-    data.push_back(0x20);    // Top-left origin
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(8);       // Pixel depth (index)
+    data.PushBack(0x20);    // Top-left origin
     
     // Colormap (256 entries, 24-bit)
     for (int i = 0; i < 256; ++i) {
-        data.push_back(static_cast<uint8_t>(i));       // B
-        data.push_back(static_cast<uint8_t>(i / 2));   // G
-        data.push_back(static_cast<uint8_t>(255 - i)); // R
+        data.PushBack(static_cast<uint8_t>(i));       // B
+        data.PushBack(static_cast<uint8_t>(i / 2));   // G
+        data.PushBack(static_cast<uint8_t>(255 - i)); // R
     }
     
     // Pixel indices
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            data.push_back(static_cast<uint8_t>((x + y * 2) % 256));
+            data.PushBack(static_cast<uint8_t>((x + y * 2) % 256));
         }
     }
     
     return data;
 }
 
-static std::vector<uint8_t> generateTgaRLE24(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTgaRLE24(int width, int height) {
+    XBuffer<uint8_t> data;
     
-    data.push_back(0);       // ID length
-    data.push_back(0);       // Colormap type
-    data.push_back(10);      // Image type (RLE true-color)
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(24);      // Pixel depth
-    data.push_back(0x20);    // Top-left origin
+    data.PushBack(0);       // ID length
+    data.PushBack(0);       // Colormap type
+    data.PushBack(10);      // Image type (RLE true-color)
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(24);      // Pixel depth
+    data.PushBack(0x20);    // Top-left origin
     
     // Encode each row with RLE
     for (int y = 0; y < height; ++y) {
@@ -939,19 +942,19 @@ static std::vector<uint8_t> generateTgaRLE24(int width, int height) {
             if ((y + x) % 2 == 0 && x + 4 <= width) {
                 // Run packet
                 int runLen = (std::min)(4, width - x);
-                data.push_back(static_cast<uint8_t>(0x80 | (runLen - 1)));
-                data.push_back(static_cast<uint8_t>((x + y) % 256));
-                data.push_back(static_cast<uint8_t>((x * 2) % 256));
-                data.push_back(static_cast<uint8_t>((y * 2) % 256));
+                data.PushBack(static_cast<uint8_t>(0x80 | (runLen - 1)));
+                data.PushBack(static_cast<uint8_t>((x + y) % 256));
+                data.PushBack(static_cast<uint8_t>((x * 2) % 256));
+                data.PushBack(static_cast<uint8_t>((y * 2) % 256));
                 x += runLen;
             } else {
                 // Literal packet
                 int litLen = (std::min)(3, width - x);
-                data.push_back(static_cast<uint8_t>(litLen - 1));
+                data.PushBack(static_cast<uint8_t>(litLen - 1));
                 for (int i = 0; i < litLen; ++i) {
-                    data.push_back(static_cast<uint8_t>((x + i + y) % 256));
-                    data.push_back(static_cast<uint8_t>(((x + i) * 2) % 256));
-                    data.push_back(static_cast<uint8_t>((y * 2) % 256));
+                    data.PushBack(static_cast<uint8_t>((x + i + y) % 256));
+                    data.PushBack(static_cast<uint8_t>(((x + i) * 2) % 256));
+                    data.PushBack(static_cast<uint8_t>((y * 2) % 256));
                 }
                 x += litLen;
             }
@@ -961,23 +964,23 @@ static std::vector<uint8_t> generateTgaRLE24(int width, int height) {
     return data;
 }
 
-static std::vector<uint8_t> generateTga16bit(int width, int height) {
-    std::vector<uint8_t> data;
+static XBuffer<uint8_t> generateTga16bit(int width, int height) {
+    XBuffer<uint8_t> data;
     
-    data.push_back(0);       // ID length
-    data.push_back(0);       // Colormap type
-    data.push_back(2);       // Image type (uncompressed true-color)
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(0); data.push_back(0);
-    data.push_back(static_cast<uint8_t>(width & 0xFF));
-    data.push_back(static_cast<uint8_t>((width >> 8) & 0xFF));
-    data.push_back(static_cast<uint8_t>(height & 0xFF));
-    data.push_back(static_cast<uint8_t>((height >> 8) & 0xFF));
-    data.push_back(16);      // Pixel depth (15/16-bit)
-    data.push_back(0x20);    // Top-left origin
+    data.PushBack(0);       // ID length
+    data.PushBack(0);       // Colormap type
+    data.PushBack(2);       // Image type (uncompressed true-color)
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(0); data.PushBack(0);
+    data.PushBack(static_cast<uint8_t>(width & 0xFF));
+    data.PushBack(static_cast<uint8_t>((width >> 8) & 0xFF));
+    data.PushBack(static_cast<uint8_t>(height & 0xFF));
+    data.PushBack(static_cast<uint8_t>((height >> 8) & 0xFF));
+    data.PushBack(16);      // Pixel depth (15/16-bit)
+    data.PushBack(0x20);    // Top-left origin
     
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
@@ -986,8 +989,8 @@ static std::vector<uint8_t> generateTga16bit(int width, int height) {
             uint8_t g = (y * 2) % 32;
             uint8_t b = ((x + y) * 2) % 32;
             uint16_t pixel = (1 << 15) | (r << 10) | (g << 5) | b;
-            data.push_back(static_cast<uint8_t>(pixel & 0xFF));
-            data.push_back(static_cast<uint8_t>((pixel >> 8) & 0xFF));
+            data.PushBack(static_cast<uint8_t>(pixel & 0xFF));
+            data.PushBack(static_cast<uint8_t>((pixel >> 8) & 0xFF));
         }
     }
     
@@ -995,136 +998,136 @@ static std::vector<uint8_t> generateTga16bit(int width, int height) {
 }
 
 TEST(TgaReader, Generated_1x1_24bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(1, 1);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(1, 1);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(TgaReader, Generated_1x1_32bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed32(1, 1);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed32(1, 1);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(TgaReader, Generated_1x1_Grayscale) {
-    std::vector<uint8_t> tga = generateTgaGrayscale(1, 1);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaGrayscale(1, 1);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(1, result.width);
     ASSERT_EQ(1, result.height);
 }
 
 TEST(TgaReader, Generated_2x2_24bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(2, 2);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(2, 2);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(2, result.width);
     ASSERT_EQ(2, result.height);
 }
 
 TEST(TgaReader, Generated_16x16_24bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(16, 16);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(16, 16);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(16, result.width);
     ASSERT_EQ(16, result.height);
 }
 
 TEST(TgaReader, Generated_100x100_32bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed32(100, 100);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed32(100, 100);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(100, result.width);
     ASSERT_EQ(100, result.height);
 }
 
 TEST(TgaReader, Generated_256x256_Grayscale) {
-    std::vector<uint8_t> tga = generateTgaGrayscale(256, 256);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaGrayscale(256, 256);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(256, result.width);
     ASSERT_EQ(256, result.height);
 }
 
 TEST(TgaReader, Generated_64x64_Colormapped) {
-    std::vector<uint8_t> tga = generateTgaColormapped(64, 64);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaColormapped(64, 64);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(64, result.width);
     ASSERT_EQ(64, result.height);
 }
 
 TEST(TgaReader, Generated_32x32_RLE24) {
-    std::vector<uint8_t> tga = generateTgaRLE24(32, 32);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaRLE24(32, 32);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
 }
 
 TEST(TgaReader, Generated_64x64_16bit) {
-    std::vector<uint8_t> tga = generateTga16bit(64, 64);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTga16bit(64, 64);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(64, result.width);
     ASSERT_EQ(64, result.height);
 }
 
 TEST(TgaReader, Generated_BottomLeft_Origin) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x00); // Bottom-left
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x00); // Bottom-left
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
 }
 
 TEST(TgaReader, Generated_BottomRight_Origin) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x10); // Bottom-right
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x10); // Bottom-right
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
 }
 
 TEST(TgaReader, Generated_TopRight_Origin) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x30); // Top-right
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(32, 32, 0x30); // Top-right
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(32, result.width);
     ASSERT_EQ(32, result.height);
 }
 
 TEST(TgaReader, Generated_WideImage_512x8) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(512, 8);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(512, 8);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(512, result.width);
     ASSERT_EQ(8, result.height);
 }
 
 TEST(TgaReader, Generated_TallImage_8x512) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(8, 512);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(8, 512);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(8, result.width);
     ASSERT_EQ(512, result.height);
 }
 
 TEST(TgaReader, Generated_NonPow2_37x53) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(37, 53);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(37, 53);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(37, result.width);
     ASSERT_EQ(53, result.height);
 }
 
 TEST(TgaReader, Generated_PrimeSize_127x131) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(127, 131);
-    TgaTestResult result = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(127, 131);
+    TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, result.errorCode);
     ASSERT_EQ(127, result.width);
     ASSERT_EQ(131, result.height);
@@ -1135,47 +1138,47 @@ TEST(TgaReader, Generated_PrimeSize_127x131) {
 //=============================================================================
 
 TEST(TgaReader, Negative_TruncatedHeader) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
-    data.resize(10);
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
+    data.Resize(10);
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(TgaReader, Negative_TruncatedPixelData) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(32, 32);
-    data.resize(18 + 100);  // Header + partial pixels
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    XBuffer<uint8_t> data = generateTgaUncompressed24(32, 32);
+    data.Resize(18 + 100);  // Header + partial pixels
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(CKBITMAPERROR_FILECORRUPTED, result.errorCode);
 }
 
 TEST(TgaReader, Negative_PixelDataOneByteShort) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
-    data.pop_back();
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
+    data.PopBack();
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_EQ(CKBITMAPERROR_FILECORRUPTED, result.errorCode);
 }
 
 TEST(TgaReader, Negative_TruncatedColormap) {
-    std::vector<uint8_t> data = generateTgaColormapped(16, 16);
-    data.resize(18 + 100);  // Header + partial colormap
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    XBuffer<uint8_t> data = generateTgaColormapped(16, 16);
+    data.Resize(18 + 100);  // Header + partial colormap
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(TgaReader, Truncated_File) {
-    std::string path = getTgaTestImagePath("testsuite", "utc24.tga");
+    XText path = getTgaTestImagePath("testsuite", "utc24.tga");
     if (!fileExists(path)) {
-        std::vector<uint8_t> tga = generateTgaUncompressed24(16, 16);
-        TgaTestResult result = readTgaMemory(tga.data(), 18);
+        XBuffer<uint8_t> tga = generateTgaUncompressed24(16, 16);
+        TgaTestResult result = readTgaMemory(tga.Data(), 18);
         ASSERT_NE(0, result.errorCode);
         return;
     }
 
-    std::vector<uint8_t> data = readBinaryFile(path);
-    ASSERT_TRUE(data.size() > 100);
+    XBuffer<uint8_t> data = readBinaryFile(path);
+    ASSERT_TRUE(data.Size() > 100);
 
     // Truncate to just header
-    TgaTestResult result = readTgaMemory(data.data(), 18);
+    TgaTestResult result = readTgaMemory(data.Data(), 18);
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -1186,31 +1189,31 @@ TEST(TgaReader, Empty_File) {
 }
 
 TEST(TgaReader, Invalid_ImageType) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(16, 16);
+    XBuffer<uint8_t> data = generateTgaUncompressed24(16, 16);
     // Corrupt image type byte (offset 2)
     data[2] = 99; // Invalid type
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(TgaReader, Negative_ZeroWidth) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
     data[12] = 0; data[13] = 0; // Width = 0
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(TgaReader, Negative_ZeroHeight) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
     data[14] = 0; data[15] = 0; // Height = 0
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
 TEST(TgaReader, Negative_InvalidPixelDepth) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
     data[16] = 7; // Invalid pixel depth
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -1226,11 +1229,11 @@ TEST(TgaReader, Negative_OneByte) {
 }
 
 TEST(TgaReader, Negative_VeryLargeDimensions) {
-    std::vector<uint8_t> data = generateTgaUncompressed24(4, 4);
+    XBuffer<uint8_t> data = generateTgaUncompressed24(4, 4);
     // Set dimensions to max
     data[12] = 0xFF; data[13] = 0xFF; // Width = 65535
     data[14] = 0xFF; data[15] = 0xFF; // Height = 65535
-    TgaTestResult result = readTgaMemory(data.data(), static_cast<int>(data.size()));
+    TgaTestResult result = readTgaMemory(data.Data(), static_cast<int>(data.Size()));
     ASSERT_NE(0, result.errorCode);
 }
 
@@ -1239,15 +1242,15 @@ TEST(TgaReader, Negative_VeryLargeDimensions) {
 //=============================================================================
 
 TEST(TgaReader, MemoryFileConsistency_24bit) {
-    std::vector<uint8_t> tga = generateTgaUncompressed24(32, 32);
+    XBuffer<uint8_t> tga = generateTgaUncompressed24(32, 32);
     
-    TgaTestResult memResult = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    TgaTestResult memResult = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
-    std::string tempPath = joinPath(g_TestOutputDir, "tga_consistency_test.tga");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "tga_consistency_test.tga");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(tga.data(), 1, tga.size(), f);
+        fwrite(tga.Data(), 1, tga.Size(), f);
         fclose(f);
         
         TgaTestResult fileResult = readTgaFile(tempPath);
@@ -1259,15 +1262,15 @@ TEST(TgaReader, MemoryFileConsistency_24bit) {
 }
 
 TEST(TgaReader, MemoryFileConsistency_Grayscale) {
-    std::vector<uint8_t> tga = generateTgaGrayscale(64, 64);
+    XBuffer<uint8_t> tga = generateTgaGrayscale(64, 64);
     
-    TgaTestResult memResult = readTgaMemory(tga.data(), static_cast<int>(tga.size()));
+    TgaTestResult memResult = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));
     ASSERT_EQ(0, memResult.errorCode);
     
-    std::string tempPath = joinPath(g_TestOutputDir, "tga_consistency_gray.tga");
-    FILE* f = fopen(tempPath.c_str(), "wb");
+    XText tempPath = joinPath(g_TestOutputDir, "tga_consistency_gray.tga");
+    FILE* f = fopen(tempPath.CStr(), "wb");
     if (f) {
-        fwrite(tga.data(), 1, tga.size(), f);
+        fwrite(tga.Data(), 1, tga.Size(), f);
         fclose(f);
         
         TgaTestResult fileResult = readTgaFile(tempPath);
@@ -1284,11 +1287,11 @@ TEST(TgaReader, MultipleInstancesIndependent) {
     TgaReader reader1;
     TgaReader reader2;
     
-    std::vector<uint8_t> tga1 = generateTgaUncompressed24(16, 16);
-    std::vector<uint8_t> tga2 = generateTgaUncompressed24(32, 32);
+    XBuffer<uint8_t> tga1 = generateTgaUncompressed24(16, 16);
+    XBuffer<uint8_t> tga2 = generateTgaUncompressed24(32, 32);
     
-    TgaTestResult result1 = readTgaMemory(tga1.data(), static_cast<int>(tga1.size()));
-    TgaTestResult result2 = readTgaMemory(tga2.data(), static_cast<int>(tga2.size()));
+    TgaTestResult result1 = readTgaMemory(tga1.Data(), static_cast<int>(tga1.Size()));
+    TgaTestResult result2 = readTgaMemory(tga2.Data(), static_cast<int>(tga2.Size()));
     
     ASSERT_EQ(0, result1.errorCode);
     ASSERT_EQ(0, result2.errorCode);
@@ -1298,11 +1301,11 @@ TEST(TgaReader, MultipleInstancesIndependent) {
 
 TEST(TgaReader, ReaderReuse) {
     TgaReader reader;
-    std::vector<uint8_t> tga1 = generateTgaUncompressed24(8, 8);
-    std::vector<uint8_t> tga2 = generateTgaUncompressed24(16, 16);
+    XBuffer<uint8_t> tga1 = generateTgaUncompressed24(8, 8);
+    XBuffer<uint8_t> tga2 = generateTgaUncompressed24(16, 16);
     
     CKBitmapProperties* props1 = nullptr;
-    int err1 = reader.ReadMemory(tga1.data(), static_cast<int>(tga1.size()), &props1);
+    int err1 = reader.ReadMemory(tga1.Data(), static_cast<int>(tga1.Size()), &props1);
     ASSERT_EQ(0, err1);
     if (props1) {
         ASSERT_EQ(8, props1->m_Format.Width);
@@ -1310,7 +1313,7 @@ TEST(TgaReader, ReaderReuse) {
     }
     
     CKBitmapProperties* props2 = nullptr;
-    int err2 = reader.ReadMemory(tga2.data(), static_cast<int>(tga2.size()), &props2);
+    int err2 = reader.ReadMemory(tga2.Data(), static_cast<int>(tga2.Size()), &props2);
     ASSERT_EQ(0, err2);
     if (props2) {
         ASSERT_EQ(16, props2->m_Format.Width);
@@ -1325,23 +1328,23 @@ TEST(TgaReader, ReaderReuse) {
 
 TEST(TgaReader, AllTgaTestsuite_MustDecode) {
     // Test all .tga files in testsuite subdirectory
-    std::string tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), "testsuite");
+    XText tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), "testsuite");
     if (!directoryExists(tgaDir)) FAIL_TEST("TGA testsuite directory not found");
     
-    std::vector<std::string> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
-    if (tgaFiles.empty()) FAIL_TEST("No TGA files found in testsuite");
+    XBuffer<XText> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
+    if (tgaFiles.IsEmpty()) FAIL_TEST("No TGA files found in testsuite");
     
     CorpusTestStats stats;
-    std::vector<std::string> missingCrcs;
+    XBuffer<XText> missingCrcs;
     
-    for (size_t i = 0; i < tgaFiles.size(); ++i) {
-        const std::string& filename = tgaFiles[i];
-        std::string filepath = joinPath(tgaDir, filename);
+    for (size_t i = 0; i < tgaFiles.Size(); ++i) {
+        const XText& filename = tgaFiles[i];
+        XText filepath = joinPath(tgaDir, filename);
         
         TgaTestResult result = readTgaFile(filepath);
         
         if (result.errorCode != 0) {
-            stats.recordFail(filename, "decode failed with error " + std::to_string(result.errorCode));
+            stats.recordFail(filename, "decode failed with error " + XNumberText(result.errorCode));
             continue;
         }
         
@@ -1354,28 +1357,28 @@ TEST(TgaReader, AllTgaTestsuite_MustDecode) {
         uint32_t expectedCrc;
         if (findTgaExpectedCrc("testsuite", filename, expectedCrc)) {
             if (result.crc != expectedCrc) {
-                std::ostringstream oss;
+                XTextStream oss;
                 oss << "CRC mismatch: expected " << std::hex << expectedCrc 
                     << " got " << result.crc;
-                stats.recordFail(filename, oss.str());
+                stats.recordFail(filename, oss.Text());
                 continue;
             }
         } else {
-            missingCrcs.push_back(filename);
+            missingCrcs.PushBack(filename);
         }
         
         stats.recordPass();
     }
     
-    if (!missingCrcs.empty()) {
-        printf("    NOTE: %zu testsuite files have no reference CRC\n", missingCrcs.size());
+    if (!missingCrcs.IsEmpty()) {
+        printf("    NOTE: %zu testsuite files have no reference CRC\n", missingCrcs.Size());
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1383,23 +1386,23 @@ TEST(TgaReader, AllTgaTestsuite_MustDecode) {
 
 TEST(TgaReader, AllTgaEncoding_MustDecode) {
     // Test all .tga files in encoding subdirectory
-    std::string tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), "encoding");
+    XText tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), "encoding");
     if (!directoryExists(tgaDir)) FAIL_TEST("TGA encoding directory not found");
     
-    std::vector<std::string> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
-    if (tgaFiles.empty()) FAIL_TEST("No TGA files found in encoding");
+    XBuffer<XText> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
+    if (tgaFiles.IsEmpty()) FAIL_TEST("No TGA files found in encoding");
     
     CorpusTestStats stats;
-    std::vector<std::string> missingCrcs;
+    XBuffer<XText> missingCrcs;
     
-    for (size_t i = 0; i < tgaFiles.size(); ++i) {
-        const std::string& filename = tgaFiles[i];
-        std::string filepath = joinPath(tgaDir, filename);
+    for (size_t i = 0; i < tgaFiles.Size(); ++i) {
+        const XText& filename = tgaFiles[i];
+        XText filepath = joinPath(tgaDir, filename);
         
         TgaTestResult result = readTgaFile(filepath);
         
         if (result.errorCode != 0) {
-            stats.recordFail(filename, "decode failed with error " + std::to_string(result.errorCode));
+            stats.recordFail(filename, "decode failed with error " + XNumberText(result.errorCode));
             continue;
         }
         
@@ -1412,28 +1415,28 @@ TEST(TgaReader, AllTgaEncoding_MustDecode) {
         uint32_t expectedCrc;
         if (findTgaExpectedCrc("encoding", filename, expectedCrc)) {
             if (result.crc != expectedCrc) {
-                std::ostringstream oss;
+                XTextStream oss;
                 oss << "CRC mismatch: expected " << std::hex << expectedCrc 
                     << " got " << result.crc;
-                stats.recordFail(filename, oss.str());
+                stats.recordFail(filename, oss.Text());
                 continue;
             }
         } else {
-            missingCrcs.push_back(filename);
+            missingCrcs.PushBack(filename);
         }
         
         stats.recordPass();
     }
     
-    if (!missingCrcs.empty()) {
-        printf("    NOTE: %zu encoding files have no reference CRC\n", missingCrcs.size());
+    if (!missingCrcs.IsEmpty()) {
+        printf("    NOTE: %zu encoding files have no reference CRC\n", missingCrcs.Size());
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1447,24 +1450,24 @@ TEST(TgaReader, AllTgaFixtures_MemoryConsistency) {
     CorpusTestStats stats;
     
     for (int d = 0; d < 2; ++d) {
-        std::string tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), subdirs[d]);
+        XText tgaDir = joinPath(joinPath(g_TestImagesDir, "tga"), subdirs[d]);
         if (!directoryExists(tgaDir)) continue;
         
-        std::vector<std::string> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
+        XBuffer<XText> tgaFiles = collectFilesWithExtension(tgaDir, ".tga");
         
-        for (size_t i = 0; i < tgaFiles.size(); ++i) {
-            const std::string& filename = tgaFiles[i];
-            std::string filepath = joinPath(tgaDir, filename);
+        for (size_t i = 0; i < tgaFiles.Size(); ++i) {
+            const XText& filename = tgaFiles[i];
+            XText filepath = joinPath(tgaDir, filename);
             
             TgaTestResult fileResult = readTgaFile(filepath);
             
-            std::vector<uint8_t> fileData = readBinaryFile(filepath);
-            if (fileData.empty()) {
+            XBuffer<uint8_t> fileData = readBinaryFile(filepath);
+            if (fileData.IsEmpty()) {
                 stats.recordFail(filename, "failed to read file data");
                 continue;
             }
             
-            TgaTestResult memResult = readTgaMemory(fileData.data(), static_cast<int>(fileData.size()));
+            TgaTestResult memResult = readTgaMemory(fileData.Data(), static_cast<int>(fileData.Size()));
             
             if (memResult.errorCode != fileResult.errorCode) {
                 stats.recordFail(filename, "error code mismatch");
@@ -1472,10 +1475,10 @@ TEST(TgaReader, AllTgaFixtures_MemoryConsistency) {
             }
             
             if (memResult.crc != fileResult.crc) {
-                std::ostringstream oss;
+                XTextStream oss;
                 oss << "CRC mismatch: file=" << std::hex << fileResult.crc 
                     << " mem=" << memResult.crc;
-                stats.recordFail(filename, oss.str());
+                stats.recordFail(filename, oss.Text());
                 continue;
             }
             
@@ -1485,11 +1488,11 @@ TEST(TgaReader, AllTgaFixtures_MemoryConsistency) {
     
     if (stats.total == 0) FAIL_TEST("No TGA fixtures found");
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1503,23 +1506,23 @@ TEST(TgaReader, AllTgaFixtures_MemoryConsistency) {
 TEST(TgaReader, RegressionCorpus_MustNotCrash) {
     // Test all regression TGA files - they must not crash
     // Some may decode, some may fail, but none should cause crashes or hangs
-    std::string regDir = joinPath(joinPath(g_TestReferenceDir, ".."), "regression/tga");
+    XText regDir = joinPath(joinPath(g_TestReferenceDir, ".."), "regression/tga");
     if (!directoryExists(regDir)) {
         // Try alternate path
         regDir = joinPath(g_TestImagesDir, "../regression/tga");
     }
     if (!directoryExists(regDir)) FAIL_TEST("TGA regression directory not found");
     
-    std::vector<std::string> tgaFiles = collectFilesWithExtension(regDir, ".tga");
-    if (tgaFiles.empty()) FAIL_TEST("No TGA regression files found");
+    XBuffer<XText> tgaFiles = collectFilesWithExtension(regDir, ".tga");
+    if (tgaFiles.IsEmpty()) FAIL_TEST("No TGA regression files found");
     
     CorpusTestStats stats;
     int decodedOk = 0;
     int failedGracefully = 0;
     
-    for (size_t i = 0; i < tgaFiles.size(); ++i) {
-        const std::string& filename = tgaFiles[i];
-        std::string filepath = joinPath(regDir, filename);
+    for (size_t i = 0; i < tgaFiles.Size(); ++i) {
+        const XText& filename = tgaFiles[i];
+        XText filepath = joinPath(regDir, filename);
         
         // Just try to read - success or graceful failure is OK
         TgaTestResult result = readTgaFile(filepath);
@@ -1540,11 +1543,11 @@ TEST(TgaReader, RegressionCorpus_MustNotCrash) {
     }
     
     printf("    %s (decoded: %d, rejected: %d)\n", 
-           stats.summary().c_str(), decodedOk, failedGracefully);
+           stats.summary().CStr(), decodedOk, failedGracefully);
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }
@@ -1552,28 +1555,28 @@ TEST(TgaReader, RegressionCorpus_MustNotCrash) {
 
 TEST(TgaReader, RegressionCorpus_MemoryMustNotCrash) {
     // Same as above but via memory reading
-    std::string regDir = joinPath(joinPath(g_TestReferenceDir, ".."), "regression/tga");
+    XText regDir = joinPath(joinPath(g_TestReferenceDir, ".."), "regression/tga");
     if (!directoryExists(regDir)) {
         regDir = joinPath(g_TestImagesDir, "../regression/tga");
     }
     if (!directoryExists(regDir)) FAIL_TEST("TGA regression directory not found");
     
-    std::vector<std::string> tgaFiles = collectFilesWithExtension(regDir, ".tga");
-    if (tgaFiles.empty()) FAIL_TEST("No TGA regression files found");
+    XBuffer<XText> tgaFiles = collectFilesWithExtension(regDir, ".tga");
+    if (tgaFiles.IsEmpty()) FAIL_TEST("No TGA regression files found");
     
     CorpusTestStats stats;
     
-    for (size_t i = 0; i < tgaFiles.size(); ++i) {
-        const std::string& filename = tgaFiles[i];
-        std::string filepath = joinPath(regDir, filename);
+    for (size_t i = 0; i < tgaFiles.Size(); ++i) {
+        const XText& filename = tgaFiles[i];
+        XText filepath = joinPath(regDir, filename);
         
-        std::vector<uint8_t> fileData = readBinaryFile(filepath);
-        if (fileData.empty()) {
+        XBuffer<uint8_t> fileData = readBinaryFile(filepath);
+        if (fileData.IsEmpty()) {
             stats.recordFail(filename, "failed to read regression input");
             continue;
         }
         
-        TgaTestResult result = readTgaMemory(fileData.data(), static_cast<int>(fileData.size()));
+        TgaTestResult result = readTgaMemory(fileData.Data(), static_cast<int>(fileData.Size()));
         
         if (result.errorCode == 0) {
             if (result.width <= 0 || result.height <= 0 || 
@@ -1586,11 +1589,11 @@ TEST(TgaReader, RegressionCorpus_MemoryMustNotCrash) {
         stats.recordPass();
     }
     
-    printf("    %s\n", stats.summary().c_str());
+    printf("    %s\n", stats.summary().CStr());
     
     if (!stats.allPassed()) {
-        for (size_t i = 0; i < stats.failures.size(); ++i) {
-            printf("      FAIL: %s\n", stats.failures[i].c_str());
+        for (size_t i = 0; i < stats.failures.Size(); ++i) {
+            printf("      FAIL: %s\n", stats.failures[i].CStr());
         }
         ASSERT_TRUE(false);
     }

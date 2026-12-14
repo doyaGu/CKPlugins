@@ -10,6 +10,9 @@
 // Override VX_EXPORT to not use dllimport - we provide our own implementations
 #define VX_EXPORT
 
+#include "XBuffer.h"
+#include "XText.h"
+#include "XSortedArray.h"
 #include "TestFramework.h"
 #include <cstdio>
 #include <ctime>
@@ -90,8 +93,8 @@ class TestRunner {
 public:
     TestRunner() : passed_(0), failed_(0) {}
 
-    int run(const std::string& filter = "") {
-        const std::vector<TestCase>& tests = TestRegistry::instance().tests();
+    int run(const XText& filter = "") {
+        const XBuffer<TestCase>& tests = TestRegistry::instance().tests();
 
         printf("\n");
         printf("========================================\n");
@@ -103,23 +106,23 @@ public:
         printf("Output:      %s\n", g_TestOutputDir);
         printf("\n");
 
-        if (tests.empty()) {
+        if (tests.IsEmpty()) {
             printf("No tests registered!\n");
             return 1;
         }
 
-        printf("Running %zu tests...\n\n", tests.size());
+        printf("Running %zu tests...\n\n", tests.Size());
 
-        std::vector<TestResult> results;
-        results.reserve(tests.size());
+        XBuffer<TestResult> results;
+        results.Reserve(tests.Size());
 
-        for (size_t i = 0; i < tests.size(); ++i) {
+        for (size_t i = 0; i < tests.Size(); ++i) {
             const TestCase& tc = tests[i];
 
             // Filter
-            if (!filter.empty()) {
-                std::string fullName = tc.suite + "." + tc.name;
-                if (fullName.find(filter) == std::string::npos) {
+            if (!filter.IsEmpty()) {
+                XText fullName = tc.suite + "." + tc.name;
+                if (fullName.Find(filter) == XText::NPos) {
                     continue;
                 }
             }
@@ -139,7 +142,7 @@ public:
                 tc.func();
             } catch (const std::exception& e) {
                 result.status = TestStatus::Failed;
-                result.message = std::string("Exception: ") + e.what();
+                result.message = XText("Exception: ") + e.what();
             } catch (...) {
                 result.status = TestStatus::Failed;
                 result.message = "Unknown exception";
@@ -165,12 +168,12 @@ public:
                     break;
             }
 
-            printf("[%s] %s (%.1f ms)\n", statusStr, result.name.c_str(), result.durationMs);
-            if (!result.message.empty() && result.status != TestStatus::Passed) {
-                printf("       %s\n", result.message.c_str());
+            printf("[%s] %s (%.1f ms)\n", statusStr, result.name.CStr(), result.durationMs);
+            if (!result.message.IsEmpty() && result.status != TestStatus::Passed) {
+                printf("       %s\n", result.message.CStr());
             }
 
-            results.push_back(result);
+            results.PushBack(result);
         }
 
         // Summary
@@ -182,9 +185,9 @@ public:
         // List failures
         if (failed_ > 0) {
             printf("\nFailed tests:\n");
-            for (size_t i = 0; i < results.size(); ++i) {
+            for (size_t i = 0; i < results.Size(); ++i) {
                 if (results[i].status == TestStatus::Failed) {
-                    printf("  - %s: %s\n", results[i].name.c_str(), results[i].message.c_str());
+                    printf("  - %s: %s\n", results[i].name.CStr(), results[i].message.CStr());
                 }
             }
         }
@@ -203,10 +206,9 @@ private:
 // Reference CRC Generation Mode
 //=============================================================================
 
-#include <map>
 
 // Global map to store generated CRCs - populated during --generate-refs mode
-std::map<std::string, uint32_t> g_GeneratedCrcs;
+XSortedMap<XText, uint32_t> g_GeneratedCrcs;
 bool g_GenerateRefsMode = false;
 
 // Forward declarations for reader functions
@@ -218,12 +220,12 @@ struct ReaderTestResult {
 };
 
 template<typename ReaderType>
-ReaderTestResult testReadFile(const std::string& path) {
+ReaderTestResult testReadFile(const XText& path) {
     ReaderTestResult result = {-1, 0, 0, 0};
     ReaderType reader;
     CKBitmapProperties* props = nullptr;
 
-    result.errorCode = reader.ReadFile(const_cast<char*>(path.c_str()), &props);
+    result.errorCode = reader.ReadFile(const_cast<char*>(path.CStr()), &props);
 
     if (result.errorCode == 0 && props) {
         result.width = props->m_Format.Width;
@@ -241,10 +243,10 @@ ReaderTestResult testReadFile(const std::string& path) {
     return result;
 }
 
-void generateReferenceFile(const std::string& outputPath) {
-    FILE* f = fopen(outputPath.c_str(), "w");
+void generateReferenceFile(const XText& outputPath) {
+    FILE* f = fopen(outputPath.CStr(), "w");
     if (!f) {
-        printf("ERROR: Cannot create reference file: %s\n", outputPath.c_str());
+        printf("ERROR: Cannot create reference file: %s\n", outputPath.CStr());
         return;
     }
 
@@ -254,17 +256,17 @@ void generateReferenceFile(const std::string& outputPath) {
 
     // BMP test images
     fprintf(f, "[bmp]\n");
-    std::string bmpDir = TestFramework::joinPath(g_TestImagesDir, "bmp/images");
-    std::vector<std::string> bmpFiles = TestFramework::listDirectory(bmpDir);
-    for (size_t i = 0; i < bmpFiles.size(); ++i) {
-        const std::string& file = bmpFiles[i];
-        std::string ext = TestFramework::getExtension(file);
-        std::string extLower = TestFramework::toLower(ext);
+    XText bmpDir = TestFramework::joinPath(g_TestImagesDir, "bmp/images");
+    XBuffer<XText> bmpFiles = TestFramework::listDirectory(bmpDir);
+    for (size_t i = 0; i < bmpFiles.Size(); ++i) {
+        const XText& file = bmpFiles[i];
+        XText ext = TestFramework::getExtension(file);
+        XText extLower = TestFramework::toLower(ext);
         if (extLower == ".bmp") {
-            std::string path = TestFramework::joinPath(bmpDir, file);
+            XText path = TestFramework::joinPath(bmpDir, file);
             ReaderTestResult result = testReadFile<BmpReader>(path);
             if (result.errorCode == 0) {
-                fprintf(f, "%s=%08x\n", file.c_str(), result.crc);
+                fprintf(f, "%s=%08x\n", file.CStr(), result.crc);
                 g_GeneratedCrcs["bmp/" + file] = result.crc;
             }
         }
@@ -272,34 +274,34 @@ void generateReferenceFile(const std::string& outputPath) {
 
     // TGA test images - testsuite
     fprintf(f, "\n[tga]\n");
-    std::string tgaTestsuiteDir = TestFramework::joinPath(g_TestImagesDir, "tga/testsuite");
-    std::vector<std::string> tgaTestsuiteFiles = TestFramework::listDirectory(tgaTestsuiteDir);
-    for (size_t i = 0; i < tgaTestsuiteFiles.size(); ++i) {
-        const std::string& file = tgaTestsuiteFiles[i];
-        std::string ext = TestFramework::getExtension(file);
-        std::string extLower = TestFramework::toLower(ext);
+    XText tgaTestsuiteDir = TestFramework::joinPath(g_TestImagesDir, "tga/testsuite");
+    XBuffer<XText> tgaTestsuiteFiles = TestFramework::listDirectory(tgaTestsuiteDir);
+    for (size_t i = 0; i < tgaTestsuiteFiles.Size(); ++i) {
+        const XText& file = tgaTestsuiteFiles[i];
+        XText ext = TestFramework::getExtension(file);
+        XText extLower = TestFramework::toLower(ext);
         if (extLower == ".tga") {
-            std::string path = TestFramework::joinPath(tgaTestsuiteDir, file);
+            XText path = TestFramework::joinPath(tgaTestsuiteDir, file);
             ReaderTestResult result = testReadFile<TgaReader>(path);
             if (result.errorCode == 0) {
-                fprintf(f, "testsuite/%s=%08x\n", file.c_str(), result.crc);
+                fprintf(f, "testsuite/%s=%08x\n", file.CStr(), result.crc);
                 g_GeneratedCrcs["tga/testsuite/" + file] = result.crc;
             }
         }
     }
 
     // TGA test images - encoding
-    std::string tgaEncodingDir = TestFramework::joinPath(g_TestImagesDir, "tga/encoding");
-    std::vector<std::string> tgaEncodingFiles = TestFramework::listDirectory(tgaEncodingDir);
-    for (size_t i = 0; i < tgaEncodingFiles.size(); ++i) {
-        const std::string& file = tgaEncodingFiles[i];
-        std::string ext = TestFramework::getExtension(file);
-        std::string extLower = TestFramework::toLower(ext);
+    XText tgaEncodingDir = TestFramework::joinPath(g_TestImagesDir, "tga/encoding");
+    XBuffer<XText> tgaEncodingFiles = TestFramework::listDirectory(tgaEncodingDir);
+    for (size_t i = 0; i < tgaEncodingFiles.Size(); ++i) {
+        const XText& file = tgaEncodingFiles[i];
+        XText ext = TestFramework::getExtension(file);
+        XText extLower = TestFramework::toLower(ext);
         if (extLower == ".tga") {
-            std::string path = TestFramework::joinPath(tgaEncodingDir, file);
+            XText path = TestFramework::joinPath(tgaEncodingDir, file);
             ReaderTestResult result = testReadFile<TgaReader>(path);
             if (result.errorCode == 0) {
-                fprintf(f, "encoding/%s=%08x\n", file.c_str(), result.crc);
+                fprintf(f, "encoding/%s=%08x\n", file.CStr(), result.crc);
                 g_GeneratedCrcs["tga/encoding/" + file] = result.crc;
             }
         }
@@ -307,18 +309,18 @@ void generateReferenceFile(const std::string& outputPath) {
 
     // PCX test images
     fprintf(f, "\n[pcx]\n");
-    std::string pcxDir = TestFramework::joinPath(g_TestImagesDir, "pcx");
+    XText pcxDir = TestFramework::joinPath(g_TestImagesDir, "pcx");
     if (TestFramework::directoryExists(pcxDir)) {
-        std::vector<std::string> pcxFiles = TestFramework::listDirectory(pcxDir);
-        for (size_t i = 0; i < pcxFiles.size(); ++i) {
-            const std::string& file = pcxFiles[i];
-            std::string ext = TestFramework::getExtension(file);
-            std::string extLower = TestFramework::toLower(ext);
+        XBuffer<XText> pcxFiles = TestFramework::listDirectory(pcxDir);
+        for (size_t i = 0; i < pcxFiles.Size(); ++i) {
+            const XText& file = pcxFiles[i];
+            XText ext = TestFramework::getExtension(file);
+            XText extLower = TestFramework::toLower(ext);
             if (extLower == ".pcx") {
-                std::string path = TestFramework::joinPath(pcxDir, file);
+                XText path = TestFramework::joinPath(pcxDir, file);
                 ReaderTestResult result = testReadFile<PcxReader>(path);
                 if (result.errorCode == 0) {
-                    fprintf(f, "%s=%08x\n", file.c_str(), result.crc);
+                    fprintf(f, "%s=%08x\n", file.CStr(), result.crc);
                     g_GeneratedCrcs["pcx/" + file] = result.crc;
                 }
             }
@@ -326,16 +328,16 @@ void generateReferenceFile(const std::string& outputPath) {
     }
 
     fclose(f);
-    printf("Generated reference file: %s (%zu entries)\n", outputPath.c_str(), g_GeneratedCrcs.size());
+    printf("Generated reference file: %s (%zu entries)\n", outputPath.CStr(), g_GeneratedCrcs.Size());
 }
 
-std::map<std::string, uint32_t> loadReferenceCrcs(const std::string& path) {
-    std::map<std::string, uint32_t> crcs;
-    FILE* f = fopen(path.c_str(), "r");
+XSortedMap<XText, uint32_t> loadReferenceCrcs(const XText& path) {
+    XSortedMap<XText, uint32_t> crcs;
+    FILE* f = fopen(path.CStr(), "r");
     if (!f) return crcs;
 
     char line[1024];
-    std::string section;
+    XText section;
     while (fgets(line, sizeof(line), f)) {
         // Strip newline
         size_t len = strlen(line);
@@ -360,7 +362,7 @@ std::map<std::string, uint32_t> loadReferenceCrcs(const std::string& path) {
         char* eq = strchr(line, '=');
         if (eq) {
             *eq = '\0';
-            std::string key = section + "/" + line;
+            XText key = section + "/" + line;
             uint32_t crc = TestFramework::CRC32::fromHex(eq + 1);
             crcs[key] = crc;
         }
@@ -371,10 +373,10 @@ std::map<std::string, uint32_t> loadReferenceCrcs(const std::string& path) {
 }
 
 // Global reference CRCs loaded at startup
-std::map<std::string, uint32_t> g_ReferenceCrcs;
+XSortedMap<XText, uint32_t> g_ReferenceCrcs;
 
-bool getReferenceCrc(const std::string& key, uint32_t& outCrc) {
-    std::map<std::string, uint32_t>::const_iterator it = g_ReferenceCrcs.find(key);
+bool getReferenceCrc(const XText& key, uint32_t& outCrc) {
+    XSortedMap<XText, uint32_t>::ConstIterator it = g_ReferenceCrcs.Find(key);
     if (it != g_ReferenceCrcs.end()) {
         outCrc = it->second;
         return true;
@@ -404,7 +406,7 @@ int main(int argc, char* argv[]) {
 
     // Check for --generate-refs mode
     bool generateRefs = false;
-    std::string filter;
+    XText filter;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--generate-refs") == 0) {
             generateRefs = true;
@@ -414,7 +416,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Generate reference file or load it
-    std::string refFilePath = TestFramework::joinPath(g_TestReferenceDir, "ckimagereader_crcs.txt");
+    XText refFilePath = TestFramework::joinPath(g_TestReferenceDir, "ckimagereader_crcs.txt");
     if (generateRefs) {
         g_GenerateRefsMode = true;
         generateReferenceFile(refFilePath);
@@ -425,15 +427,15 @@ int main(int argc, char* argv[]) {
 
     // Load reference CRCs
     g_ReferenceCrcs = loadReferenceCrcs(refFilePath);
-    if (g_ReferenceCrcs.empty()) {
+    if (g_ReferenceCrcs.IsEmpty()) {
         printf("NOTE: No CKImageReader reference CRCs found.\n");
         printf("      Run with --generate-refs to generate them.\n\n");
     } else {
-        printf("Loaded %zu reference CRCs\n", g_ReferenceCrcs.size());
+        printf("Loaded %zu reference CRCs\n", g_ReferenceCrcs.Size());
     }
 
-    if (!filter.empty()) {
-        printf("Filter: %s\n", filter.c_str());
+    if (!filter.IsEmpty()) {
+        printf("Filter: %s\n", filter.CStr());
     }
 
     TestFramework::TestRunner runner;
