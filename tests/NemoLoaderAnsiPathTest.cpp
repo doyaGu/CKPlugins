@@ -9,64 +9,8 @@ protected:
     }
 };
 
-TEST_F(NemoLoaderAnsiPathTest, StoredCompositionNeedsNoBackingFile) {
-    class Store : public CKUnpackedFiles {
-    public:
-        XArray<char> Form;
-        char *Load(CKSTRING, int &size) override {
-            if (!Form.Size()) return nullptr;
-            size = Form.Size();
-            char *copy = new char[size];
-            memcpy(copy, Form.Begin(), size);
-            return copy;
-        }
-        void Keep(CKSTRING, const char *, int, const char *form, int size) override {
-            Form.Resize(size);
-            memcpy(Form.Begin(), form, size);
-        }
-    } store;
-
-    ASSERT_TRUE(PrepareDirectory("stored"));
-    CreateContext();
-    ASSERT_NE(nullptr, Context);
-    XString path = Directory;
-    path << "/source.cmo";
-    CKObject *object = Context->CreateObject(CKCID_BEOBJECT, (char *)"stored object");
-    ASSERT_NE(nullptr, object);
-    {
-        CKFile file(Context);
-        ASSERT_EQ(CK_OK, file.StartSave(path.Str()));
-        file.SaveObject(object);
-        ASSERT_EQ(CK_OK, file.EndSave());
-    }
-    CKObjectArray objects;
-    Context->GetPathManager()->SetUnpackedFiles(&store);
-    EXPECT_EQ(CK_OK, Context->Load(path.Str(), &objects));
-    Context->GetPathManager()->SetUnpackedFiles(nullptr);
-    ASSERT_GT(store.Form.Size(), 0);
-    CloseContext();
-    CreateContext();
-    ASSERT_NE(nullptr, Context);
-    XString alias = Directory;
-    alias << "/virtual.cmo";
-    CKObjectArray loaded;
-    EXPECT_EQ(CKERR_INVALIDFILE, Context->Load(alias.Str(), &loaded));
-    Context->GetPathManager()->SetUnpackedFiles(&store);
-    EXPECT_EQ(CK_OK, Context->Load(alias.Str(), &loaded));
-    Context->GetPathManager()->SetUnpackedFiles(nullptr);
-    ASSERT_EQ(1, loaded.GetCount());
-    loaded.Reset();
-    ASSERT_NE(nullptr, loaded.GetData(Context));
-    EXPECT_STREQ("stored object", loaded.GetData(Context)->GetName());
-}
-
-TEST_F(NemoLoaderAnsiPathTest, StoreMissStillRejectsWrongAndShortHeaders) {
-    class Miss : public CKUnpackedFiles {
-    public:
-        char *Load(CKSTRING, int &) override { return nullptr; }
-        void Keep(CKSTRING, const char *, int, const char *, int) override { ADD_FAILURE(); }
-    } miss;
-    ASSERT_TRUE(PrepareDirectory("miss"));
+TEST_F(NemoLoaderAnsiPathTest, RejectsWrongAndShortHeaders) {
+    ASSERT_TRUE(PrepareDirectory("headers"));
     CreateContext();
     ASSERT_NE(nullptr, Context);
     XString native = NativeDirectory, path = Directory;
@@ -74,12 +18,12 @@ TEST_F(NemoLoaderAnsiPathTest, StoreMissStillRejectsWrongAndShortHeaders) {
     path << "/bad.cmo";
     CKObjectArray loaded;
     const char bad[128] = {};
+    WriteNative(native.CStr(), "Nem", 3);
+    EXPECT_EQ(CKERR_INVALIDFILE, Context->Load(path.Str(), &loaded));
     WriteNative(native.CStr(), bad, sizeof(bad));
-    Context->GetPathManager()->SetUnpackedFiles(&miss);
     EXPECT_EQ(CKERR_INVALIDFILE, Context->Load(path.Str(), &loaded));
     WriteNative(native.CStr(), "Nemo", 4);
     EXPECT_EQ(CKERR_INVALIDFILE, Context->Load(path.Str(), &loaded));
-    Context->GetPathManager()->SetUnpackedFiles(nullptr);
 }
 
 TEST_F(NemoLoaderAnsiPathTest, ContextLoadsChineseCompositionThroughTheRegisteredReader) {

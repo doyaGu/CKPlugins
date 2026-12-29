@@ -125,9 +125,7 @@ CKERROR CKNemoLoader::Load(CKContext *context, CKSTRING FileName, CKObjectArray 
     if (!liste)
         return CKERR_INVALIDPARAMETER;
 
-    // CKFile can satisfy the request directly from the host's store.
-    // On a miss, both the unpacker and OpenMemory check the signature.
-    CKERROR ret = context->GetPathManager()->GetUnpackedFiles() ? CK_OK : CheckFileType(FileName);
+    CKERROR ret = CheckFileType(FileName);
     if (ret != CK_OK)
         return ret;
 
