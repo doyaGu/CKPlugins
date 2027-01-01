@@ -355,7 +355,8 @@ static void DecodeRow16bpp(const XBYTE *src, XBYTE *dst, CKDWORD width,
 {
     for (CKDWORD x = 0; x < width; x++)
     {
-        CKWORD pixel = *(const CKWORD *)(src + x * 2);
+        CKWORD pixel;
+        memcpy(&pixel, src + x * 2, sizeof(pixel));
         if (useMasks && rMask && gMask && bMask)
         {
             dst[x * 4 + 0] = ExtractMaskedComponent<CKWORD>(pixel, bMask);
@@ -375,13 +376,18 @@ static void DecodeRow16bpp(const XBYTE *src, XBYTE *dst, CKDWORD width,
 
 static void DecodeRow24bpp(const XBYTE *src, XBYTE *dst, CKDWORD width)
 {
-    for (CKDWORD x = 0; x < width; x++)
+    CKDWORD alpha = A_MASK;
+    ENDIANSWAP32(alpha);
+    // Keep the last read within the row even when there is no padding.
+    for (CKDWORD x = 1; x < width; ++x, src += 3, dst += 4)
     {
-        dst[x * 4 + 0] = src[x * 3 + 0];
-        dst[x * 4 + 1] = src[x * 3 + 1];
-        dst[x * 4 + 2] = src[x * 3 + 2];
-        dst[x * 4 + 3] = 255;
+        CKDWORD pixel;
+        memcpy(&pixel, src, 4);
+        pixel |= alpha;
+        memcpy(dst, &pixel, 4);
     }
+    memcpy(dst, src, 3);
+    dst[3] = 255;
 }
 
 static void DecodeRow32bpp(const XBYTE *src, XBYTE *dst, CKDWORD width,
@@ -389,7 +395,8 @@ static void DecodeRow32bpp(const XBYTE *src, XBYTE *dst, CKDWORD width,
 {
     for (CKDWORD x = 0; x < width; x++)
     {
-        CKDWORD pixel = *(const CKDWORD *)(src + x * 4);
+        CKDWORD pixel;
+        memcpy(&pixel, src + x * 4, sizeof(pixel));
         if (useMasks && rMask && gMask && bMask)
         {
             dst[x * 4 + 0] = ExtractMaskedComponent<CKDWORD>(pixel, bMask);
@@ -926,8 +933,9 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
     }
 
     // Validate and seek to pixel data
-    if (hdr.pixelDataOffset < src->Tell() || hdr.pixelDataOffset > src->Size() ||
-        !src->Seek(hdr.pixelDataOffset))
+    const CKDWORD position = src->Tell();
+    if (hdr.pixelDataOffset < position || hdr.pixelDataOffset > src->Size() ||
+        (hdr.pixelDataOffset != position && !src->Seek(hdr.pixelDataOffset)))
     {
         delete src;
         return CKBITMAPERROR_FILECORRUPTED;
@@ -944,7 +952,7 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
     CKDWORD srcStride = (CKDWORD)srcStride64;
 
     CKDWORD pixelDataSize = 0;
-    const CKDWORD availablePixelData = src->Size() - src->Tell();
+    const CKDWORD availablePixelData = src->Size() - hdr.pixelDataOffset;
     if (hdr.compression == BI_RGB || hdr.compression == BI_BITFIELDS || hdr.compression == BI_ALPHABITFIELDS)
     {
         unsigned long long total = (unsigned long long)srcStride * hdr.height;
@@ -970,16 +978,22 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
         return CKBITMAPERROR_FILECORRUPTED;
     }
 
-    // Read pixel data
+    // The memory source already contains the validated pixel range.
     XArray<XBYTE> srcPixels;
-    srcPixels.Resize((int)pixelDataSize);
-    if (pixelDataSize > 0 && !src->Read(srcPixels.Begin(), pixelDataSize))
+    const XBYTE *pixels;
+    if (size > 0)
+        pixels = static_cast<const XBYTE *>(data) + hdr.pixelDataOffset;
+    else
     {
-        delete src;
-        return CKBITMAPERROR_READERROR;
+        srcPixels.Resize((int)pixelDataSize);
+        if (pixelDataSize && !src->Read(srcPixels.Begin(), pixelDataSize))
+        {
+            delete src;
+            return CKBITMAPERROR_READERROR;
+        }
+        pixels = srcPixels.Begin();
     }
     delete src;
-    src = NULL;
 
     // Allocate destination
     const unsigned long long dstStride64 = (unsigned long long)hdr.width * 4ULL;
@@ -997,17 +1011,13 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
         for (CKDWORD pixel = 0; pixel < hdr.width * hdr.height; ++pixel)
             SetBGRAFromPalette(dstPixels, pixel, 0, palette.Begin(), is3BytePalette, paletteEntries);
     }
-    else
-    {
-        memset(dstPixels, 0xFF, (CKDWORD)dstTotal);
-    }
 
     // Decode
     CKBOOL useMasks = (hdr.compression == BI_BITFIELDS || hdr.compression == BI_ALPHABITFIELDS);
 
     if (hdr.compression == BI_RLE8)
     {
-        RLEContext ctx(srcPixels.Begin(), pixelDataSize, dstPixels, dstStride,
+        RLEContext ctx(pixels, pixelDataSize, dstPixels, dstStride,
                        hdr.width, hdr.height, hdr.topDown, palette.Begin(),
                        is3BytePalette, paletteEntries);
         if (!DecodeRLE8(ctx))
@@ -1018,7 +1028,7 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
     }
     else if (hdr.compression == BI_RLE4)
     {
-        RLEContext ctx(srcPixels.Begin(), pixelDataSize, dstPixels, dstStride,
+        RLEContext ctx(pixels, pixelDataSize, dstPixels, dstStride,
                        hdr.width, hdr.height, hdr.topDown, palette.Begin(),
                        is3BytePalette, paletteEntries);
         if (!DecodeRLE4(ctx))
@@ -1032,7 +1042,7 @@ int BMP_Read(void *data, int size, CKBitmapProperties *props)
         for (CKDWORD y = 0; y < hdr.height; y++)
         {
             CKDWORD srcY = hdr.topDown ? y : (hdr.height - 1 - y);
-            const XBYTE *srcRow = srcPixels.Begin() + srcY * srcStride;
+            const XBYTE *srcRow = pixels + srcY * srcStride;
             XBYTE *dstRow = dstPixels + y * dstStride;
 
             switch (hdr.bitCount)

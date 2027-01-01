@@ -1005,6 +1005,28 @@ TEST(TgaReader, Generated_1x1_24bit) {
     ASSERT_EQ(1, result.height);
 }
 
+TEST(TgaReader, BGRA32_InterleavedRowsAndOrigins) {
+    // Five rows in two-way interleaved order, with varying alpha.
+    const int rows[] = {0, 3, 1, 4, 2};
+    TgaReader reader;
+    for (int origin = 0; origin < 4; ++origin) {
+        XBuffer<uint8_t> tga = generateTgaUncompressed32(3, 5, static_cast<uint8_t>(0x48 | (origin << 4)));
+        tga.PushBack(0xAB); // Trailing data is not part of the pixel array.
+        CKBitmapProperties* props = nullptr;
+        ASSERT_EQ(0, reader.ReadMemory(tga.Data(), static_cast<int>(tga.Size()), &props));
+        ASSERT_TRUE(props && props->m_Data);
+        const CKBYTE* pixel = static_cast<const CKBYTE*>(props->m_Data);
+        for (int y = 0; y < 5; ++y) {
+            int fileY = rows[(origin & 2) ? y : 4 - y];
+            for (int x = 0; x < 3; ++x, pixel += 4) {
+                int fileX = (origin & 1) ? 2 - x : x;
+                const CKBYTE* expected = tga.Data() + 18 + (fileY * 3 + fileX) * 4;
+                ASSERT_EQ(0, memcmp(expected, pixel, 4));
+            }
+        }
+    }
+}
+
 TEST(TgaReader, Generated_1x1_32bit) {
     XBuffer<uint8_t> tga = generateTgaUncompressed32(1, 1);
     TgaTestResult result = readTgaMemory(tga.Data(), static_cast<int>(tga.Size()));

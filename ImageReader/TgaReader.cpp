@@ -535,39 +535,39 @@ int TGA_Read(void *data, int size, CKBitmapProperties *props)
         return result;
     }
 
-    // Read pixel data
-    XArray<CKBYTE> srcPixels;
-    if (!src->ReadRemaining(srcPixels))
-    {
-        delete src;
-        return CKBITMAPERROR_READERROR;
-    }
-    delete src;
-    src = NULL;
-
-    CKDWORD pixelDataSize = (CKDWORD)srcPixels.Size();
     CKDWORD uncompressedSrcStride = 0;
     if (!ctx.isRLE)
     {
         CKDWORD requiredPixelDataSize = 0;
         if (!SafeMul32(ctx.width, ctx.srcBytesPerPixel, uncompressedSrcStride) ||
             !SafeMul32(uncompressedSrcStride, ctx.height, requiredPixelDataSize) ||
-            requiredPixelDataSize > pixelDataSize)
+            requiredPixelDataSize > src->Remaining())
+        {
+            delete src;
             return CKBITMAPERROR_FILECORRUPTED;
+        }
     }
 
-    // Allocate destination
     CKDWORD dstStride = ctx.width * 4;
     CKDWORD dstSize;
     if (!SafeMul32(dstStride, ctx.height, dstSize))
+    {
+        delete src;
         return CKBITMAPERROR_FILECORRUPTED;
+    }
 
     CKBYTE *dstPixels = new CKBYTE[dstSize];
-    memset(dstPixels, 0xFF, dstSize);
-
-    // Decode pixels
     if (ctx.isRLE)
     {
+        XArray<CKBYTE> srcPixels;
+        if (!src->ReadRemaining(srcPixels))
+        {
+            delete src;
+            delete[] dstPixels;
+            return CKBITMAPERROR_READERROR;
+        }
+        delete src;
+        CKDWORD pixelDataSize = (CKDWORD)srcPixels.Size();
         CKDWORD srcPos = 0;
         CKDWORD totalPixels = ctx.width * ctx.height;
         CKDWORD pixelCount = 0;
@@ -638,10 +638,23 @@ int TGA_Read(void *data, int size, CKBitmapProperties *props)
     }
     else
     {
+        // Uncompressed left-to-right BGRA rows already match the destination.
+        const CKBOOL direct = ctx.pixelDepth == 32 && !ctx.isRightToLeft;
+        XArray<CKBYTE> row;
+        if (!direct)
+            row.Resize((int)uncompressedSrcStride);
         for (CKDWORD fy = 0; fy < ctx.height; fy++)
         {
             CKDWORD dy = MapY(fy, ctx.height, ctx.isTopDown, ctx.interleaveMode);
-            CKBYTE *srcRow = srcPixels.Begin() + fy * uncompressedSrcStride;
+            CKBYTE *srcRow = direct ? dstPixels + dy * dstStride : row.Begin();
+            if (!src->Read(srcRow, uncompressedSrcStride))
+            {
+                delete src;
+                delete[] dstPixels;
+                return CKBITMAPERROR_READERROR;
+            }
+            if (direct)
+                continue;
 
             for (CKDWORD fx = 0; fx < ctx.width; fx++)
             {
@@ -657,6 +670,7 @@ int TGA_Read(void *data, int size, CKBitmapProperties *props)
                 dst[3] = pixel[3];
             }
         }
+        delete src;
     }
 
     // Fill properties

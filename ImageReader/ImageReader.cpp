@@ -1,5 +1,3 @@
-#include "CKAll.h"
-
 #include "BmpReader.h"
 #include "TgaReader.h"
 #include "PcxReader.h"

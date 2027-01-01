@@ -1214,6 +1214,26 @@ static XBuffer<uint8_t> generateBmpTopDown24(int width, int height) {
     return data;
 }
 
+TEST(BmpReader, RGB24_RowEndsAndPadding) {
+    BmpReader reader;
+    for (int width = 1; width <= 8; ++width) {
+        XBuffer<uint8_t> bmp = generateBmpRGB24(width, 3);
+        CKBitmapProperties* props = nullptr;
+        ASSERT_EQ(0, reader.ReadMemory(bmp.Data(), static_cast<int>(bmp.Size()), &props));
+        ASSERT_TRUE(props && props->m_Data);
+        ASSERT_EQ(width * 4, props->m_Format.BytesPerLine);
+        const CKBYTE* pixel = static_cast<const CKBYTE*>(props->m_Data);
+        for (int y = 2; y >= 0; --y) {
+            for (int x = 0; x < width; ++x, pixel += 4) {
+                ASSERT_EQ(x + y, pixel[0]);
+                ASSERT_EQ(x * 2, pixel[1]);
+                ASSERT_EQ(y * 2, pixel[2]);
+                ASSERT_EQ(255, pixel[3]);
+            }
+        }
+    }
+}
+
 TEST(BmpReader, Generated_1x1_RGB24) {
     XBuffer<uint8_t> bmp = generateBmpRGB24(1, 1);
     BmpTestResult result = readBmpMemory(bmp.Data(), static_cast<int>(bmp.Size()));
