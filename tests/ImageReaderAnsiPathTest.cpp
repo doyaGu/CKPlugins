@@ -1,5 +1,7 @@
 #include "AnsiPathTest.h"
 
+#include <cstdlib>
+
 static void ImageWord(unsigned char *bytes, int offset, unsigned int value, int size = 4) {
     for (int i = 0; i < size; ++i) bytes[offset + i] = (unsigned char)(value >> (8 * i));
 }
@@ -95,6 +97,47 @@ protected:
         CKBitmapProperties *reopened = NULL;
         ASSERT_EQ(0, reader.Reader->ReadFile(filename.Str(), &reopened)); ExpectImagePixels(reopened);
     }
+    void SaveLossyJpg(const char *stem = u8"\u4FDD\u5B58") {
+        if (!PrepareDirectory()) return;
+        AnsiTestEnvironment tmp("TMP", NativeDirectory.CStr()), temp("TEMP", NativeDirectory.CStr()), tmpdir("TMPDIR", NativeDirectory.CStr());
+        PathTestBitmapReader reader("jpg"); ASSERT_NE(nullptr, reader.Reader);
+        CKBitmapProperties *properties = NULL; reader.Reader->GetBitmapDefaultProperties(&properties);
+        ASSERT_NE(nullptr, properties);
+        unsigned char pixels[16] = {
+            0x20, 0xA0, 0xE0, 0xFF,
+            0x20, 0xA0, 0xE0, 0xFF,
+            0x20, 0xA0, 0xE0, 0xFF,
+            0x20, 0xA0, 0xE0, 0xFF,
+        };
+        properties->m_Format.Width = 2; properties->m_Format.Height = 2;
+        properties->m_Format.BitsPerPixel = 32; properties->m_Format.BytesPerLine = 8;
+        properties->m_Format.RedMask = 0x00FF0000; properties->m_Format.GreenMask = 0x0000FF00;
+        properties->m_Format.BlueMask = 0x000000FF; properties->m_Format.AlphaMask = 0xFF000000;
+        properties->m_Format.Image = pixels; properties->m_Data = pixels;
+        void *encoded = NULL;
+        int size = reader.Reader->SaveMemory(&encoded, properties);
+        ASSERT_GT(size, 0); ASSERT_NE(nullptr, encoded);
+        XString name; ASSERT_TRUE(EncodeAnsiTestPath(stem, name)); name << ".jpg";
+        XString filename; ASSERT_TRUE(VxMakePath(filename, VxGetTempPath().CStr(), name.CStr()));
+        EXPECT_EQ(size, reader.Reader->SaveFile(filename.Str(), properties));
+        XString native = NativeDirectory; native << '/' << stem << ".jpg";
+        ExpectNativeBytes(native.CStr(), encoded, size); reader.Reader->ReleaseMemory(encoded);
+        properties->m_Format.Image = NULL; properties->m_Data = NULL;
+        CKBitmapProperties *reopened = NULL;
+        ASSERT_EQ(0, reader.Reader->ReadFile(filename.Str(), &reopened));
+        ASSERT_NE(nullptr, reopened); ASSERT_NE(nullptr, reopened->m_Data);
+        EXPECT_EQ(2, reopened->m_Format.Width); EXPECT_EQ(2, reopened->m_Format.Height);
+        EXPECT_EQ(32, reopened->m_Format.BitsPerPixel);
+        const unsigned char *px = static_cast<const unsigned char *>(reopened->m_Data);
+        EXPECT_LE(abs((int)px[0] - 0x20), 12);
+        EXPECT_LE(abs((int)px[1] - 0xA0), 12);
+        EXPECT_LE(abs((int)px[2] - 0xE0), 12);
+        EXPECT_EQ(0xFF, px[3]);
+        ReleasePathTestPixels(reader.Reader, reopened);
+        CKBitmapData bitmap;
+        ASSERT_TRUE(bitmap.LoadSlotImage(filename, 0));
+        EXPECT_EQ(2, bitmap.GetWidth()); EXPECT_EQ(2, bitmap.GetHeight());
+    }
 };
 
 TEST_F(ImageReaderAnsiPathTest, BmpLoadsChineseFilenameWithoutChangingPixels) { ReadImage("bmp"); }
@@ -102,6 +145,8 @@ TEST_F(ImageReaderAnsiPathTest, TgaLoadsChineseFilenameWithoutChangingPixels) { 
 TEST_F(ImageReaderAnsiPathTest, PcxLoadsChineseFilenameWithoutChangingPixels) { ReadImage("pcx"); }
 TEST_F(ImageReaderAnsiPathTest, BmpSaveReopenUnderChineseTempMatchesMemoryEncoding) { SaveImage("bmp"); }
 TEST_F(ImageReaderAnsiPathTest, TgaSaveReopenUnderChineseTempMatchesMemoryEncoding) { SaveImage("tga"); }
+TEST_F(ImageReaderAnsiPathTest, PngSaveReopenUnderChineseTempMatchesMemoryEncoding) { SaveImage("png"); }
+TEST_F(ImageReaderAnsiPathTest, JpgSaveReopenUnderChineseTempMatchesMemoryEncoding) { SaveLossyJpg(); }
 
 #ifndef _WIN32
 TEST_F(ImageReaderAnsiPathTest, NativeWesternFilenamesKeepPixelsAndSavedBytes) {
@@ -111,6 +156,8 @@ TEST_F(ImageReaderAnsiPathTest, NativeWesternFilenamesKeepPixelsAndSavedBytes) {
     ReadImage("pcx", u8"caf\u00E9");
     SaveImage("bmp", u8"caf\u00E9");
     SaveImage("tga", u8"caf\u00E9");
+    SaveImage("png", u8"caf\u00E9");
+    SaveLossyJpg(u8"caf\u00E9");
 }
 #endif
 
