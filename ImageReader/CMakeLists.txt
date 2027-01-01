@@ -1,4 +1,4 @@
-# ImageReader plugin - BMP, TGA, and PCX format reading/writing
+# ImageReader plugin - BMP, TGA, PCX, JPEG, and PNG format reading/writing
 ckplugins_add_plugin(ImageReader
         SOURCES
         ImageReader.cpp
@@ -9,7 +9,15 @@ ckplugins_add_plugin(ImageReader
         TgaReader.cpp
         PcxReader.h
         PcxReader.cpp
+        JpgReader.h
+        JpgReader.cpp
+        PngReader.h
+        PngReader.cpp
+        StbImageCodec.h
+        StbImageCodec.cpp
         ImageReader.rc
+        LINKS
+        stb
 )
 
 # =============================================================================
@@ -31,6 +39,12 @@ if (_module_tests_enabled)
             TgaReader.cpp
             PcxReader.h
             PcxReader.cpp
+            JpgReader.h
+            JpgReader.cpp
+            PngReader.h
+            PngReader.cpp
+            StbImageCodec.h
+            StbImageCodec.cpp
     )
 
     target_include_directories(ImageReaderTests PRIVATE
@@ -39,7 +53,7 @@ if (_module_tests_enabled)
     )
 
     # Link the targets so their include dirs, CK_LIB/VX_LIB and transitive
-    # dependencies (VxMath, miniz) come along as usage requirements.
+    # dependencies (VxMath, miniz, stb) come along as usage requirements.
     if (TARGET CK2Static)
         target_link_libraries(ImageReaderTests PRIVATE CK2Static)
     elseif (TARGET CK2)
@@ -54,6 +68,10 @@ if (_module_tests_enabled)
         target_link_libraries(ImageReaderTests PRIVATE VxMathStatic)
     elseif (TARGET VxMath)
         target_link_libraries(ImageReaderTests PRIVATE VxMath)
+    endif ()
+
+    if (TARGET stb)
+        target_link_libraries(ImageReaderTests PRIVATE stb)
     endif ()
 
     target_compile_features(ImageReaderTests PRIVATE cxx_std_11)

@@ -20,7 +20,9 @@
 #define READER_INDEX_BMP 0
 #define READER_INDEX_TGA 1
 #define READER_INDEX_PCX 2
-#define READER_COUNT 3
+#define READER_INDEX_JPG 3
+#define READER_INDEX_PNG 4
+#define READER_COUNT 5
 
 extern CKPluginInfo g_PluginInfo[READER_COUNT];
 
@@ -104,6 +106,71 @@ struct PcxBitmapProperties : public CKBitmapProperties
     // Extended fields (unused for PCX, but present for consistency)
     CKDWORD m_BitDepth; // 0x48 (offset 72): Reserved (default 24)
     CKDWORD m_UseRLE;   // 0x4C (offset 76): Reserved (default 0)
+};
+
+// JPEG extended properties (sizeof(CKBitmapProperties) + 12 bytes)
+#define JPG_OPTION_OPTIMIZE  0x00000001
+#define JPG_OPTION_GRAYSCALE 0x00000002
+#define JPG_OPTION_BASELINE  0x00000004
+
+struct JpgBitmapProperties : public CKBitmapProperties
+{
+    JpgBitmapProperties() { Init(CKGUID(), NULL); }
+    JpgBitmapProperties(const CKGUID &readerGuid, CKSTRING ext) { Init(readerGuid, ext); }
+
+    void Init(const CKGUID &readerGuid, CKSTRING ext)
+    {
+        memset(this, 0, sizeof(*this));
+        m_Size = sizeof(JpgBitmapProperties);
+        m_ReaderGuid = readerGuid;
+        if (ext)
+            m_Ext = CKFileExtension((char *)ext);
+        m_Format.Size = sizeof(VxImageDescEx);
+        m_CompressionLevel = 0.75f;
+        m_Smoothing = 0.0f;
+        m_Options = JPG_OPTION_OPTIMIZE | JPG_OPTION_BASELINE;
+    }
+
+    float m_CompressionLevel; // Percentage [0.0..1.0], default 0.75
+    float m_Smoothing;        // Percentage [0.0..1.0], default 0.0
+    CKDWORD m_Options;        // Optimize=1, Grayscale=2, BaseLine=4 (default 5)
+};
+
+// PNG extended properties (sizeof(CKBitmapProperties) + 20 bytes)
+#define PNG_FILTER_NONE    0x00000000
+#define PNG_FILTER_SUB     0x00000001
+#define PNG_FILTER_UP      0x00000002
+#define PNG_FILTER_AVERAGE 0x00000004
+#define PNG_FILTER_PAETH   0x00000008
+
+#define PNG_OPTION_GRAYSCALE 0x00000001
+#define PNG_OPTION_ALPHA     0x00000002
+
+struct PngBitmapProperties : public CKBitmapProperties
+{
+    PngBitmapProperties() { Init(CKGUID(), NULL); }
+    PngBitmapProperties(const CKGUID &readerGuid, CKSTRING ext) { Init(readerGuid, ext); }
+
+    void Init(const CKGUID &readerGuid, CKSTRING ext)
+    {
+        memset(this, 0, sizeof(*this));
+        m_Size = sizeof(PngBitmapProperties);
+        m_ReaderGuid = readerGuid;
+        if (ext)
+            m_Ext = CKFileExtension((char *)ext);
+        m_Format.Size = sizeof(VxImageDescEx);
+        m_CompressionLevel = 3;
+        m_FilterMethod = PNG_FILTER_PAETH;
+        m_BitDepth = 24;
+        m_Options = 0;
+        m_Reserved = 0;
+    }
+
+    CKDWORD m_CompressionLevel; // 0..9, default 3
+    CKDWORD m_FilterMethod;     // None=0, Sub=1, Up=2, Average=4, Paeth=8 (default 8)
+    CKDWORD m_BitDepth;         // 1, 2, 4, 8, 24 (default 24)
+    CKDWORD m_Options;          // Grayscale=1, Alpha Channel=2 (default 0)
+    CKDWORD m_Reserved;         // Reserved padding matching original 92-byte x86 struct
 };
 
 // The same packet encoder first counts bytes, then writes an exactly sized

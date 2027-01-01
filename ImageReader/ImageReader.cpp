@@ -3,6 +3,8 @@
 #include "BmpReader.h"
 #include "TgaReader.h"
 #include "PcxReader.h"
+#include "JpgReader.h"
+#include "PngReader.h"
 
 #ifdef CK_LIB
 #define RegisterBehaviorDeclarations    Register_ImageReader_BehaviorDeclarations
@@ -22,10 +24,6 @@
 #define CKGetReader                     CKGetReader
 #endif
 
-#define READER_INDEX_BMP 0
-#define READER_INDEX_TGA 1
-#define READER_INDEX_PCX 2
-#define READER_COUNT 3
 CKPluginInfo g_PluginInfo[READER_COUNT];
 
 #define READER_VERSION 0x00000001
@@ -33,7 +31,6 @@ CKPluginInfo g_PluginInfo[READER_COUNT];
 PLUGIN_EXPORT CKDataReader *CKGetReader(int pos)
 {
     // Return the appropriate reader based on index
-    // This matches the original binary behavior at 0x24502a50
     switch (pos)
     {
     case READER_INDEX_BMP:
@@ -42,6 +39,10 @@ PLUGIN_EXPORT CKDataReader *CKGetReader(int pos)
         return new TgaReader;
     case READER_INDEX_PCX:
         return new PcxReader;
+    case READER_INDEX_JPG:
+        return new JpgReader;
+    case READER_INDEX_PNG:
+        return new PngReader;
     default:
         return NULL;
     }
@@ -54,35 +55,58 @@ PLUGIN_EXPORT int CKGetPluginInfoCount()
 
 PLUGIN_EXPORT CKPluginInfo *CKGetPluginInfo(int index)
 {
-    g_PluginInfo[0].m_GUID = BMPREADER_GUID;
-    g_PluginInfo[0].m_Version = READER_VERSION;
-    g_PluginInfo[0].m_Description = "Windows Bitmap";
-    g_PluginInfo[0].m_Summary = "Windows Bitmap";
-    g_PluginInfo[0].m_Extension = "Bmp";
-    g_PluginInfo[0].m_Author = "Virtools";
-    g_PluginInfo[0].m_InitInstanceFct = NULL;
-    g_PluginInfo[0].m_ExitInstanceFct = NULL;
-    g_PluginInfo[0].m_Type = CKPLUGIN_BITMAP_READER;
+    if (index < 0 || index >= READER_COUNT)
+        return NULL;
 
-    g_PluginInfo[1].m_GUID = TGAREADER_GUID;
-    g_PluginInfo[1].m_Version = READER_VERSION;
-    g_PluginInfo[1].m_Description = "Truevision Targa";
-    g_PluginInfo[1].m_Summary = "Targa";
-    g_PluginInfo[1].m_Extension = "Tga";
-    g_PluginInfo[1].m_Author = "Virtools";
-    g_PluginInfo[1].m_InitInstanceFct = NULL;
-    g_PluginInfo[1].m_ExitInstanceFct = NULL;
-    g_PluginInfo[1].m_Type = CKPLUGIN_BITMAP_READER;
+    g_PluginInfo[READER_INDEX_BMP].m_GUID = BMPREADER_GUID;
+    g_PluginInfo[READER_INDEX_BMP].m_Version = READER_VERSION;
+    g_PluginInfo[READER_INDEX_BMP].m_Description = "Windows Bitmap";
+    g_PluginInfo[READER_INDEX_BMP].m_Summary = "Windows Bitmap";
+    g_PluginInfo[READER_INDEX_BMP].m_Extension = "Bmp";
+    g_PluginInfo[READER_INDEX_BMP].m_Author = "Virtools";
+    g_PluginInfo[READER_INDEX_BMP].m_InitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_BMP].m_ExitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_BMP].m_Type = CKPLUGIN_BITMAP_READER;
 
-    g_PluginInfo[2].m_GUID = PCXREADER_GUID;
-    g_PluginInfo[2].m_Version = READER_VERSION;
-    g_PluginInfo[2].m_Description = "ZSoft PCX";
-    g_PluginInfo[2].m_Summary = "PCX";
-    g_PluginInfo[2].m_Extension = "Pcx";
-    g_PluginInfo[2].m_Author = "Virtools";
-    g_PluginInfo[2].m_InitInstanceFct = NULL;
-    g_PluginInfo[2].m_ExitInstanceFct = NULL;
-    g_PluginInfo[2].m_Type = CKPLUGIN_BITMAP_READER;
+    g_PluginInfo[READER_INDEX_TGA].m_GUID = TGAREADER_GUID;
+    g_PluginInfo[READER_INDEX_TGA].m_Version = READER_VERSION;
+    g_PluginInfo[READER_INDEX_TGA].m_Description = "Truevision Targa";
+    g_PluginInfo[READER_INDEX_TGA].m_Summary = "Targa";
+    g_PluginInfo[READER_INDEX_TGA].m_Extension = "Tga";
+    g_PluginInfo[READER_INDEX_TGA].m_Author = "Virtools";
+    g_PluginInfo[READER_INDEX_TGA].m_InitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_TGA].m_ExitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_TGA].m_Type = CKPLUGIN_BITMAP_READER;
+
+    g_PluginInfo[READER_INDEX_PCX].m_GUID = PCXREADER_GUID;
+    g_PluginInfo[READER_INDEX_PCX].m_Version = READER_VERSION;
+    g_PluginInfo[READER_INDEX_PCX].m_Description = "ZSoft PCX";
+    g_PluginInfo[READER_INDEX_PCX].m_Summary = "PCX";
+    g_PluginInfo[READER_INDEX_PCX].m_Extension = "Pcx";
+    g_PluginInfo[READER_INDEX_PCX].m_Author = "Virtools";
+    g_PluginInfo[READER_INDEX_PCX].m_InitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_PCX].m_ExitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_PCX].m_Type = CKPLUGIN_BITMAP_READER;
+
+    g_PluginInfo[READER_INDEX_JPG].m_GUID = JPGREADER_GUID;
+    g_PluginInfo[READER_INDEX_JPG].m_Version = READER_VERSION;
+    g_PluginInfo[READER_INDEX_JPG].m_Description = "Joint Photographic Experts Group";
+    g_PluginInfo[READER_INDEX_JPG].m_Summary = "JPEG";
+    g_PluginInfo[READER_INDEX_JPG].m_Extension = "Jpg";
+    g_PluginInfo[READER_INDEX_JPG].m_Author = "Virtools";
+    g_PluginInfo[READER_INDEX_JPG].m_InitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_JPG].m_ExitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_JPG].m_Type = CKPLUGIN_BITMAP_READER;
+
+    g_PluginInfo[READER_INDEX_PNG].m_GUID = PNGREADER_GUID;
+    g_PluginInfo[READER_INDEX_PNG].m_Version = READER_VERSION;
+    g_PluginInfo[READER_INDEX_PNG].m_Description = "Portable Network Graphics";
+    g_PluginInfo[READER_INDEX_PNG].m_Summary = "PNG";
+    g_PluginInfo[READER_INDEX_PNG].m_Extension = "Png";
+    g_PluginInfo[READER_INDEX_PNG].m_Author = "Virtools";
+    g_PluginInfo[READER_INDEX_PNG].m_InitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_PNG].m_ExitInstanceFct = NULL;
+    g_PluginInfo[READER_INDEX_PNG].m_Type = CKPLUGIN_BITMAP_READER;
 
     return &g_PluginInfo[index];
 }
