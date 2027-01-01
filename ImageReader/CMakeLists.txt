@@ -31,6 +31,8 @@ if (_module_tests_enabled)
             tests/BmpReaderTests.cpp
             tests/TgaReaderTests.cpp
             tests/PcxReaderTests.cpp
+            tests/JpgReaderTests.cpp
+            tests/PngReaderTests.cpp
             ImageReader.h
             ImageReader.cpp
             BmpReader.h
