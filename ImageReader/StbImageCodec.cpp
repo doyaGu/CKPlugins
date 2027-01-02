@@ -19,12 +19,9 @@
 #define STBI_WRITE_NO_STDIO
 #include "stb_image_write.h"
 
-namespace
-{
+static VxMutex g_PngWriteMutex;
 
-VxMutex g_PngWriteMutex;
-
-void StbWriteToXArray(void *context, void *data, int size)
+static void StbWriteToXArray(void *context, void *data, int size)
 {
     if (!context || !data || size <= 0)
         return;
@@ -37,8 +34,6 @@ void StbWriteToXArray(void *context, void *data, int size)
     buffer->Expand(size);
     memcpy(buffer->Begin() + oldSize, data, (size_t)size);
 }
-
-} // namespace
 
 CKBYTE *ImageReaderStbDecodeRGBA(const CKBYTE *data, int size, int *width, int *height, int *channels)
 {

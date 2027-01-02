@@ -4,10 +4,7 @@
 
 #include <cstdio>
 
-namespace
-{
-
-int MapPngFilter(CKDWORD filterMethod)
+static int MapPngFilter(CKDWORD filterMethod)
 {
     switch (filterMethod)
     {
@@ -25,8 +22,6 @@ int MapPngFilter(CKDWORD filterMethod)
         return -1; // Auto-select best filter per scanline when multiple flags are combined
     }
 }
-
-} // namespace
 
 //=============================================================================
 // PngReader Implementation

@@ -5,10 +5,7 @@
 #include <cstdio>
 #include <math.h>
 
-namespace
-{
-
-int ClampJpegQuality(float compressionLevel)
+static int ClampJpegQuality(float compressionLevel)
 {
     if (compressionLevel != compressionLevel)
         return 75;
@@ -22,8 +19,6 @@ int ClampJpegQuality(float compressionLevel)
         quality = 100;
     return quality;
 }
-
-} // namespace
 
 //=============================================================================
 // JpgReader Implementation
