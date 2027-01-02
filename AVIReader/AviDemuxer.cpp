@@ -1,6 +1,5 @@
 #include "XBuffer.h"
 #include "AviDemuxer.h"
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -420,7 +419,7 @@ bool AviDemuxer::ParseHeaderList(const RiffReader::Chunk &hdrlChunk)
             if (child.size < sizeof(avi::MainAviHeader))
                 return false;
             // Read main AVI header (only the first 56 bytes we care about).
-            const size_t toRead = std::min(static_cast<size_t>(child.size),
+            const size_t toRead = XMin(static_cast<size_t>(child.size),
                                            sizeof(avi::MainAviHeader));
             memset(&m_MainHeader, 0, sizeof(m_MainHeader));
             if (!m_Reader.Read(&m_MainHeader, toRead))
@@ -559,7 +558,7 @@ bool AviDemuxer::ParseStreamHeader(const RiffReader::Chunk &chunk, avi::AviStrea
     const size_t requiredSize = offsetof(avi::AviStreamHeader, dwLength) + sizeof(strh.dwLength);
     if (chunk.size < requiredSize)
         return false;
-    const size_t toRead = std::min(static_cast<size_t>(chunk.size),
+    const size_t toRead = XMin(static_cast<size_t>(chunk.size),
                                    sizeof(avi::AviStreamHeader));
     memset(&strh, 0, sizeof(strh));
     return m_Reader.Read(&strh, toRead);
@@ -657,7 +656,7 @@ bool AviDemuxer::ParseVideoFormat(const RiffReader::Chunk &chunk, avi::BitmapInf
 bool AviDemuxer::ParseVideoProperties(const RiffReader::Chunk &chunk, StreamEntry &stream)
 {
     uint8_t bytes[100]; // 36-byte header and up to two 32-byte field descriptors.
-    if (chunk.size < 36 || !m_Reader.Read(bytes, std::min(size_t(chunk.size), sizeof(bytes))))
+    if (chunk.size < 36 || !m_Reader.Read(bytes, XMin(size_t(chunk.size), sizeof(bytes))))
         return false;
     const unsigned count = avi::ReadLe32(bytes + 32);
     if (count == 0)
@@ -692,7 +691,7 @@ bool AviDemuxer::ParseVideoProperties(const RiffReader::Chunk &chunk, StreamEntr
             layout.firstLine = layout.field[0].signalY < layout.field[1].signalY ? 0 : 1;
         // Crop away the common HSync origin, retaining the fields' relative
         // horizontal positions. Bitmap crop offsets select source pixels only.
-        const uint32_t origin = std::min(layout.field[0].signalX, layout.field[1].signalX);
+        const uint32_t origin = XMin(layout.field[0].signalX, layout.field[1].signalX);
         layout.width = layout.height = 0;
         for (unsigned i = 0; i < 2; ++i)
         {
@@ -701,10 +700,10 @@ bool AviDemuxer::ParseVideoProperties(const RiffReader::Chunk &chunk, StreamEntr
             const uint64_t right = uint64_t(f.outputX) + f.width;
             if (right > uint64_t(std::numeric_limits<int>::max() / 4))
                 return false;
-            layout.width = std::max(layout.width, int(right));
+            layout.width = XMax(layout.width, int(right));
             const int line = i == 0 ? layout.firstLine : 1 - layout.firstLine;
             f.outputY = line;
-            layout.height = std::max(layout.height, line + int(f.height) * 2 - 1);
+            layout.height = XMax(layout.height, line + int(f.height) * 2 - 1);
         }
     }
     if (count == 2)
@@ -743,14 +742,14 @@ bool AviDemuxer::ParseVideoProperties(const RiffReader::Chunk &chunk, StreamEntr
                     // Retain both valid fields when an even canvas origin can
                     // do so, choosing the closest origin to the modern default.
                     const AviVideoField &a = layout.field[0], &b = layout.field[1];
-                    const int bottom = std::max(a.outputY + int(a.height) * 2 - 1,
+                    const int bottom = XMax(a.outputY + int(a.height) * 2 - 1,
                                               b.outputY + int(b.height) * 2 - 1);
                     int low = bottom - layout.height;
                     low += low % 2 != 0;
-                    int high = std::min(a.outputY, b.outputY);
+                    int high = XMin(a.outputY, b.outputY);
                     high -= high % 2;
                     if (low <= high)
-                        origin = std::max(low, std::min(origin, high));
+                        origin = XMax(low, XMin(origin, high));
                 }
                 for (unsigned i = 0; i < 2; ++i)
                     layout.field[i].outputY -= origin;
@@ -765,7 +764,7 @@ bool AviDemuxer::ParseAudioFormat(const RiffReader::Chunk &chunk, avi::WaveForma
 {
     if (chunk.size < 16)
         return false;
-    const size_t toRead = std::min(static_cast<size_t>(chunk.size),
+    const size_t toRead = XMin(static_cast<size_t>(chunk.size),
                                    sizeof(avi::WaveFormatHeader));
     memset(&wfh, 0, sizeof(wfh));
     return m_Reader.Read(&wfh, toRead);

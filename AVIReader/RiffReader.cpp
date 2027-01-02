@@ -1,5 +1,4 @@
 #include "RiffReader.h"
-#include <algorithm>
 #include <cstring>
 #include <limits>
 

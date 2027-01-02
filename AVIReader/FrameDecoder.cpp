@@ -1,5 +1,4 @@
 #include "FrameDecoder.h"
-#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -231,42 +230,42 @@ static std::unique_ptr<IFrameDecoder> CreateStoredFrameDecoder(const avi::AviStr
         if (info.bitsPerPixel == 1 || info.bitsPerPixel == 4 ||
             info.bitsPerPixel == 8 || info.bitsPerPixel == 16 ||
             info.bitsPerPixel == 24 || info.bitsPerPixel == 32)
-            return std::make_unique<RawFrameDecoder>(info);
+            return std::unique_ptr<IFrameDecoder>(new RawFrameDecoder(info));
         return nullptr;
     }
 
     if (info.codec == avi::kCodec_RLE8)
     {
         if (info.bitsPerPixel == 8)
-            return std::make_unique<Rle8FrameDecoder>(info);
+            return std::unique_ptr<IFrameDecoder>(new Rle8FrameDecoder(info));
         return nullptr;
     }
 
     if (info.codec == avi::kCodec_RLE4)
     {
         if (info.bitsPerPixel == 4)
-            return std::make_unique<Rle4FrameDecoder>(info);
+            return std::unique_ptr<IFrameDecoder>(new Rle4FrameDecoder(info));
         return nullptr;
     }
 
     if (info.codec == avi::kCodec_MJPG || info.codec == avi::kCodec_mjpg)
     {
-        return std::make_unique<MjpegFrameDecoder>(info.videoLayout);
+        return std::unique_ptr<IFrameDecoder>(new MjpegFrameDecoder(info.videoLayout));
     }
 
     if (info.codec == avi::kCodec_CRAM || info.codec == avi::kCodec_MSVC || info.codec == avi::kCodec_WHAM || info.codec == avi::MakeFourCC('M', 'S', 'V', 'C'))
     {
         // Microsoft Video 1 has both indexed 8bpp and RGB555 16bpp variants.
         if (info.bitsPerPixel == 8 || info.bitsPerPixel == 16)
-            return std::make_unique<Msvideo1FrameDecoder>(info);
+            return std::unique_ptr<IFrameDecoder>(new Msvideo1FrameDecoder(info));
         return nullptr;
     }
 
     if (info.codec == avi::kCodec_YUY2 || info.codec == avi::MakeFourCC('Y', 'V', 'Y', 'U'))
-        return std::make_unique<PackedYuv422FrameDecoder>(info.videoTopDown, false,
-            info.codec == avi::MakeFourCC('Y', 'V', 'Y', 'U'));
+        return std::unique_ptr<IFrameDecoder>(new PackedYuv422FrameDecoder(info.videoTopDown, false,
+            info.codec == avi::MakeFourCC('Y', 'V', 'Y', 'U')));
     if (info.codec == avi::kCodec_UYVY)
-        return std::make_unique<PackedYuv422FrameDecoder>(info.videoTopDown, true);
+        return std::unique_ptr<IFrameDecoder>(new PackedYuv422FrameDecoder(info.videoTopDown, true));
 
     return nullptr; // unsupported codec
 }
