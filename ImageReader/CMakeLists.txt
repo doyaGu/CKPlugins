@@ -50,6 +50,7 @@ if (_module_tests_enabled)
     )
 
     target_include_directories(ImageReaderTests PRIVATE
+            ${VXMATH_TOOLS_INCLUDE_DIR}
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     )

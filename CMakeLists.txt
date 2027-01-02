@@ -37,7 +37,7 @@ endif ()
 # C++ standard
 # =============================================================================
 if (CKPLUGINS_IS_TOP_LEVEL)
-    set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD 11)
     set(CMAKE_CXX_STANDARD_REQUIRED YES)
 endif ()
 
@@ -241,7 +241,8 @@ function(ckplugins_add_plugin TARGET_NAME)
         endif ()
 
         add_library(${TARGET_NAME} SHARED ${_plugin_sources})
-        target_compile_features(${TARGET_NAME} PRIVATE cxx_std_17)
+        target_compile_features(${TARGET_NAME} PRIVATE cxx_std_11)
+        set_target_properties(${TARGET_NAME} PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
         target_include_directories(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(${TARGET_NAME} PRIVATE CK2 VxMath ${PLUGIN_LINKS})
         set_target_properties(${TARGET_NAME} PROPERTIES
@@ -258,7 +259,8 @@ function(ckplugins_add_plugin TARGET_NAME)
         list(FILTER STATIC_SOURCES EXCLUDE REGEX "\\.rc$")
 
         add_library(${TARGET_NAME}Static STATIC ${STATIC_SOURCES})
-        target_compile_features(${TARGET_NAME}Static PRIVATE cxx_std_17)
+        target_compile_features(${TARGET_NAME}Static PRIVATE cxx_std_11)
+        set_target_properties(${TARGET_NAME}Static PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
         target_include_directories(${TARGET_NAME}Static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
         set(_ck2_dep CK2)
